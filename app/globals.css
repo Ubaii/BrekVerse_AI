@@ -7,7 +7,7 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-sans);
+  --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
   --font-heading: var(--font-sans);
   --color-sidebar-ring: var(--sidebar-ring);
@@ -81,6 +81,26 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
+
+  /* Token warna aplikasi (tema terang) */
+  color-scheme: light;
+  --app-bg: #f7f7f5;
+  --app-panel: #f1f1ee;
+  --app-surface: #ffffff;
+  --app-elevated: #ffffff;
+  --app-line: #e4e4e0;
+  --app-line-strong: #d2d2cd;
+  --app-text: #191919;
+  --app-text-soft: #3d3d3a;
+  --app-text-strong: #0b0b0b;
+  --app-muted: #6f6f6a;
+  --app-hover: #e9e9e5;
+  --app-active: #e0e0db;
+  --app-contrast: #161616;
+  --app-contrast-text: #fafafa;
+  --app-ring: #8a8a84;
+  --app-speech-bg: #ffffff;
+  --app-speech-shadow: 0 12px 32px rgba(24, 24, 20, 0.14);
 }
 
 .dark {
@@ -115,6 +135,26 @@
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
+
+  /* Token warna aplikasi (tema gelap) */
+  color-scheme: dark;
+  --app-bg: #0d0d0d;
+  --app-panel: #0d0d0d;
+  --app-surface: #141414;
+  --app-elevated: #1b1b1b;
+  --app-line: #1f1f1f;
+  --app-line-strong: #2f2f2f;
+  --app-text: #ececec;
+  --app-text-soft: #d4d4d4;
+  --app-text-strong: #ffffff;
+  --app-muted: #9b9b9b;
+  --app-hover: #1a1a1a;
+  --app-active: #232323;
+  --app-contrast: #ffffff;
+  --app-contrast-text: #0d0d0d;
+  --app-ring: #5f5f5f;
+  --app-speech-bg: #171717;
+  --app-speech-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
 }
 
 @layer base {
@@ -122,9 +162,22 @@
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground;
+    background: var(--app-bg);
+    color: var(--app-text);
+    @apply font-sans;
   }
   html {
     @apply font-sans;
+    background: var(--app-bg);
   }
+}
+
+/* Toggle "Kurangi animasi" dari Pengaturan */
+.reduce-motion *,
+.reduce-motion *::before,
+.reduce-motion *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
 }
