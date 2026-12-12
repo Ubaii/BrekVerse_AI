@@ -51,7 +51,7 @@ export const DETAIL_LINES: Record<string, string> = {
 
 export const CONTROL_HINTS: Record<string, string> = {
   attach:
-    "Tombol lampiran ini belum aktif. Nanti di sini kamu bisa mengunggah PDF tugas untuk diringkas, dicari isinya, dan diambil deadline-nya oleh agent. Untuk sekarang belum ada pemrosesan file karena backend dokumen belum tersedia.",
+    "Lampirkan dokumen atau foto dari perangkat. File bisa dipratinjau di chat, tetapi belum dapat dianalisis atau dikirim ke AI karena backend dokumen belum tersedia.",
   menu:
     "Tombol ini membuka navigasi di layar kecil. Di layar lebar, sidebar sudah terlihat sehingga tombol menu disembunyikan. Setelah navigasi terbuka, pilih menu yang kamu inginkan dan aku akan terbang menjelaskan bagiannya.",
 };

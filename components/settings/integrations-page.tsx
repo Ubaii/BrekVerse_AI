@@ -1,45 +1,15 @@
 "use client";
 
 import {
-  CalendarDays,
   Grip,
-  Mail,
-  MessageCircle,
-  NotebookText,
   ShieldCheck,
 } from "lucide-react";
 import { PageHeader, Section } from "./settings-shared";
 import { settingsStyles as styles } from "./settings-classes";
-
-const INTEGRATIONS = [
-  {
-    name: "Google Calendar",
-    description: "Menyinkronkan jadwal kuliah dan deadline ke kalender.",
-    icon: CalendarDays,
-  },
-  {
-    name: "Gmail",
-    description: "Membaca dan mengirim email atas persetujuanmu.",
-    icon: Mail,
-  },
-  {
-    name: "WhatsApp",
-    description: "Mengirim pengingat atau pesan ke kontak yang kamu pilih.",
-    icon: MessageCircle,
-  },
-  {
-    name: "Notion",
-    description: "Menyimpan catatan dan ringkasan materi ke halaman Notion.",
-    icon: NotebookText,
-  },
-];
-
-const RULES = [
-  "Setiap layanan meminta izin eksplisit sebelum data dibaca.",
-  "Agent tidak mengirim pesan atau membuat event tanpa persetujuan saat itu.",
-  "Akses bisa dicabut kapan saja; token tidak disimpan di frontend.",
-  "Status koneksi hanya berubah setelah backend benar-benar terhubung.",
-];
+import {
+  INTEGRATIONS,
+  INTEGRATION_RULES,
+} from "../../lib/integrations";
 
 export default function IntegrationsPage() {
   return (
@@ -93,7 +63,7 @@ export default function IntegrationsPage() {
         description="Prinsip yang berlaku untuk semua integrasi."
       >
         <ul className={styles.ruleList}>
-          {RULES.map((rule) => (
+          {INTEGRATION_RULES.map((rule) => (
             <li key={rule}>
               <ShieldCheck size={14} strokeWidth={1.8} aria-hidden="true" />
               <span>{rule}</span>

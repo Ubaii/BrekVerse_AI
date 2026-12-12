@@ -3,10 +3,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import AuthForm from "../_components/auth-form";
+import AuthForm, { type AuthMode } from "./auth-form";
 import BrandMark from "@/components/brand-mark";
 
-export default function LoginPage() {
+type AuthPageProps = {
+  initialMode?: AuthMode;
+};
+
+export default function AuthPage({ initialMode = "masuk" }: AuthPageProps) {
   const router = useRouter();
 
   return (
@@ -25,6 +29,7 @@ export default function LoginPage() {
         </span>
         <AuthForm
           as="h1"
+          initialMode={initialMode}
           onAuthenticated={() => {
             router.push("/");
             router.refresh();

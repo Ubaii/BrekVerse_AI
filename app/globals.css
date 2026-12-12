@@ -157,6 +157,31 @@
   --app-speech-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
 }
 
+html[data-high-contrast="true"] {
+  --app-line: #767676;
+  --app-line-strong: #4a4a4a;
+  --app-text: #111111;
+  --app-text-soft: #1d1d1d;
+  --app-text-strong: #000000;
+  --app-muted: #454545;
+  --app-ring: #000000;
+}
+
+html.dark[data-high-contrast="true"] {
+  --app-line: #858585;
+  --app-line-strong: #b0b0b0;
+  --app-text: #ffffff;
+  --app-text-soft: #f0f0f0;
+  --app-text-strong: #ffffff;
+  --app-muted: #d1d1d1;
+  --app-ring: #ffffff;
+}
+
+html[data-underline-links="true"] a {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

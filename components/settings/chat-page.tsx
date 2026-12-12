@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Eraser, Keyboard } from "lucide-react";
+import { Eraser, Keyboard, RotateCcw } from "lucide-react";
 import {
+  DEFAULT_PREFERENCES,
   updatePreferences,
   type AppPreferences,
 } from "../../lib/preferences";
@@ -38,10 +39,24 @@ export default function ChatPage({
   draftBytes: number;
 }) {
   const [cleared, setCleared] = useState(false);
+  const [resetNotice, setResetNotice] = useState(false);
 
   const clearDraft = () => {
     clearChatDraft();
     setCleared(true);
+  };
+
+  const resetChatPreferences = () => {
+    updatePreferences({
+      chatTextSize: DEFAULT_PREFERENCES.chatTextSize,
+      chatWidth: DEFAULT_PREFERENCES.chatWidth,
+      enterToSend: DEFAULT_PREFERENCES.enterToSend,
+      showSuggestions: DEFAULT_PREFERENCES.showSuggestions,
+      persistDraft: DEFAULT_PREFERENCES.persistDraft,
+      showTimestamps: DEFAULT_PREFERENCES.showTimestamps,
+      autoFocusComposer: DEFAULT_PREFERENCES.autoFocusComposer,
+    });
+    setResetNotice(true);
   };
 
   return (
@@ -176,6 +191,28 @@ export default function ChatPage({
             </li>
           ))}
         </ul>
+      </Section>
+
+      <Section
+        id="settings-chat-reset"
+        title="Kembalikan pengaturan chat"
+        description="Hanya pilihan chat yang dikembalikan; tema dan pengaturan lain tidak berubah."
+      >
+        <div className={styles.actionRow}>
+          <button
+            type="button"
+            className={styles.actionBtn}
+            onClick={resetChatPreferences}
+          >
+            <RotateCcw size={14} strokeWidth={1.9} aria-hidden="true" />
+            Kembalikan ke bawaan
+          </button>
+        </div>
+        {resetNotice ? (
+          <p className={styles.notice} role="status">
+            Pengaturan chat dikembalikan ke bawaan.
+          </p>
+        ) : null}
       </Section>
     </>
   );

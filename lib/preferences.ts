@@ -22,6 +22,8 @@ export type AppPreferences = {
   persistDraft: boolean;
   showTimestamps: boolean;
   autoFocusComposer: boolean;
+  highContrast: boolean;
+  underlineLinks: boolean;
 };
 
 export const DEFAULT_PREFERENCES: AppPreferences = {
@@ -40,6 +42,8 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   persistDraft: false,
   showTimestamps: false,
   autoFocusComposer: false,
+  highContrast: false,
+  underlineLinks: false,
 };
 
 export const PREFERENCES_KEY = "brekverse-preferences";
@@ -119,6 +123,14 @@ function sanitize(raw: unknown): AppPreferences {
       typeof data.autoFocusComposer === "boolean"
         ? data.autoFocusComposer
         : DEFAULT_PREFERENCES.autoFocusComposer,
+    highContrast:
+      typeof data.highContrast === "boolean"
+        ? data.highContrast
+        : DEFAULT_PREFERENCES.highContrast,
+    underlineLinks:
+      typeof data.underlineLinks === "boolean"
+        ? data.underlineLinks
+        : DEFAULT_PREFERENCES.underlineLinks,
   };
 }
 
@@ -147,6 +159,8 @@ export function applyPreferences(preferences: AppPreferences) {
   root.classList.toggle("dark", dark);
   root.classList.toggle("reduce-motion", preferences.reduceMotion);
   root.dataset.theme = preferences.theme;
+  root.dataset.highContrast = String(preferences.highContrast);
+  root.dataset.underlineLinks = String(preferences.underlineLinks);
   root.style.colorScheme = dark ? "dark" : "light";
 }
 

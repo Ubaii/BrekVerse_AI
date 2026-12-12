@@ -1,5 +1,5 @@
-import { redirect } from "next/navigation";
+import AuthPage from "./_components/auth-page";
 
-export default function LegacyLoginPage() {
-  redirect("/auth/login");
+export default function LoginPage() {
+  return <AuthPage />;
 }

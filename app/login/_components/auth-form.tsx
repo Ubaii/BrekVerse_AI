@@ -135,7 +135,7 @@ export default function AuthForm({
         const { error } = await supabase.auth.resetPasswordForEmail(
           email.trim(),
           {
-            redirectTo: `${window.location.origin}/auth/atur-ulang-sandi`,
+            redirectTo: `${window.location.origin}/login/atur-ulang-sandi`,
           }
         );
         if (error) {

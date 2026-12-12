@@ -8,12 +8,17 @@ import {
 } from "react";
 import {
   Bot,
+  Bell,
   Cpu,
   Database,
+  Languages,
+  Accessibility,
   Info,
   MessageSquare,
   Palette,
   Plug,
+  ShieldCheck,
+  UserRound,
   type LucideIcon,
 } from "lucide-react";
 import {
@@ -40,6 +45,11 @@ import DataPage from "./settings/data-page";
 import ModelPage from "./settings/model-page";
 import IntegrationsPage from "./settings/integrations-page";
 import AboutPage from "./settings/about-page";
+import AccessibilityPage from "./settings/accessibility-page";
+import AccountPage from "./settings/account-page";
+import AgentPermissionsPage from "./settings/agent-permissions-page";
+import LanguageRegionPage from "./settings/language-region-page";
+import NotificationsPage from "./settings/notifications-page";
 import { settingsStyles as styles } from "./settings/settings-classes";
 
 type SettingsPageId =
@@ -49,7 +59,12 @@ type SettingsPageId =
   | "data"
   | "model"
   | "integrasi"
-  | "tentang";
+  | "tentang"
+  | "akun"
+  | "notifikasi"
+  | "bahasa"
+  | "aksesibilitas"
+  | "izin-agent";
 
 const PAGES: {
   id: SettingsPageId;
@@ -63,6 +78,11 @@ const PAGES: {
   { id: "model", label: "Model AI", icon: Cpu },
   { id: "integrasi", label: "Integrasi", icon: Plug },
   { id: "tentang", label: "Tentang", icon: Info },
+  { id: "akun", label: "Akun & keamanan", icon: UserRound },
+  { id: "notifikasi", label: "Notifikasi", icon: Bell },
+  { id: "bahasa", label: "Bahasa & wilayah", icon: Languages },
+  { id: "aksesibilitas", label: "Aksesibilitas", icon: Accessibility },
+  { id: "izin-agent", label: "Izin agent", icon: ShieldCheck },
 ];
 
 function subscribeSystemTheme(onStoreChange: () => void) {
@@ -251,6 +271,13 @@ export default function SettingsPanel({
           {page === "model" ? <ModelPage /> : null}
           {page === "integrasi" ? <IntegrationsPage /> : null}
           {page === "tentang" ? <AboutPage /> : null}
+          {page === "akun" ? <AccountPage /> : null}
+          {page === "notifikasi" ? <NotificationsPage /> : null}
+          {page === "bahasa" ? <LanguageRegionPage /> : null}
+          {page === "aksesibilitas" ? (
+            <AccessibilityPage preferences={preferences} />
+          ) : null}
+          {page === "izin-agent" ? <AgentPermissionsPage /> : null}
         </div>
       </div>
     </div>

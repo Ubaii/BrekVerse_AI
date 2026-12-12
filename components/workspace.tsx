@@ -1,6 +1,18 @@
 "use client";
 
-import { ArrowUp, Menu, Paperclip } from "lucide-react";
+import Image from "next/image";
+import {
+  ArrowUp,
+  ArrowUpRight,
+  CalendarDays,
+  BookOpen,
+  Camera,
+  FileText,
+  ListChecks,
+  Menu,
+  Paperclip,
+  X,
+} from "lucide-react";
 import {
   useEffect,
   useRef,
@@ -10,6 +22,10 @@ import {
   type KeyboardEvent,
 } from "react";
 import BrandMark from "./brand-mark";
+import Dashboard from "./dashboard/dashboard";
+import Tasks from "./tasks/tasks";
+import Calendar from "./calendar/calendar";
+import Integrations from "./integrations/integrations";
 import SettingsPanel from "./settings-panel";
 import { DETAIL_LINES } from "../lib/robot-copy";
 import {
@@ -20,7 +36,63 @@ import {
 } from "../lib/preferences";
 import { clearChatDraft, readChatDraft, writeChatDraft } from "../lib/chat-draft";
 
-type Message = { id: number; text: string; at: number };
+type LocalAttachment = {
+  id: string;
+  file: File;
+  url: string;
+  isImage: boolean;
+  canPreview: boolean;
+};
+
+type Message = {
+  id: number;
+  text: string;
+  at: number;
+  attachments: LocalAttachment[];
+};
+
+const MAX_ATTACHMENTS = 5;
+const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+const IMAGE_EXTENSIONS = new Set([
+  "avif",
+  "gif",
+  "heic",
+  "heif",
+  "jpeg",
+  "jpg",
+  "png",
+  "webp",
+]);
+const PREVIEWABLE_IMAGE_EXTENSIONS = new Set([
+  "avif",
+  "gif",
+  "jpeg",
+  "jpg",
+  "png",
+  "webp",
+]);
+const DOCUMENT_EXTENSIONS = new Set([
+  "csv",
+  "doc",
+  "docx",
+  "md",
+  "pdf",
+  "ppt",
+  "pptx",
+  "txt",
+  "xls",
+  "xlsx",
+]);
+
+function getExtension(fileName: string) {
+  return fileName.split(".").pop()?.toLowerCase() ?? "";
+}
+
+function formatFileSize(size: number) {
+  if (size < 1024) return `${size} B`;
+  if (size < 1024 * 1024) return `${(size / 1024).toFixed(0)} KB`;
+  return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+}
 
 const workspaceStyles = {
   workspace: "flex h-dvh min-w-0 flex-1 flex-col bg-[var(--app-bg)]",
@@ -34,16 +106,25 @@ const workspaceStyles = {
   scroll:
     "flex min-h-0 flex-1 flex-col overflow-y-auto px-5 py-6 max-[900px]:px-[14px] max-[900px]:py-5",
   empty: "m-auto w-full max-w-[var(--chat-max-width)]",
+  emptyIntro:
+    "mb-7 max-w-[540px] rounded-2xl border border-[var(--app-line)] bg-[var(--app-surface)] p-5 max-[640px]:mb-6 max-[640px]:p-4",
   emptyMark:
     "mb-5 grid size-10 place-items-center rounded-[11px] bg-[var(--app-contrast)] text-[var(--app-contrast-text)] [&_svg]:size-[22px]",
+  emptyEyebrow:
+    "mb-2 block text-[11px] font-medium tracking-[0.08em] text-[var(--app-muted)] uppercase",
   emptyTitle:
-    "mb-2 text-[26px] leading-[1.2] font-semibold tracking-[-0.02em] text-[var(--app-text-strong)] max-[640px]:text-[22px]",
+    "mb-2 text-[25px] leading-[1.2] font-semibold tracking-[-0.02em] text-[var(--app-text-strong)] max-[640px]:text-[22px]",
   emptyText:
-    "mb-6 max-w-[52ch] text-[14px] leading-[1.6] text-[var(--app-muted)]",
+    "m-0 max-w-[52ch] text-[13.5px] leading-[1.65] text-[var(--app-muted)]",
+  suggestionHeading:
+    "mb-2.5 block text-[11px] font-medium tracking-[0.06em] text-[var(--app-muted)] uppercase",
   suggestions:
-    "grid grid-cols-1 gap-2 min-[641px]:grid-cols-2",
+    "grid grid-cols-1 gap-2.5 min-[641px]:grid-cols-2",
   suggestion:
-    "cursor-pointer rounded-xl border border-[var(--app-line)] bg-transparent px-[13px] py-3 text-left text-[13px] leading-[1.4] text-[var(--app-text-soft)] transition-colors hover:border-[var(--app-line-strong)] hover:bg-[var(--app-hover)] hover:text-[var(--app-text-strong)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-ring)] motion-reduce:transition-none",
+    "flex min-h-[58px] cursor-pointer items-center gap-3 rounded-xl border border-[var(--app-line)] bg-transparent px-3 py-2.5 text-left text-[13px] leading-[1.4] text-[var(--app-text-soft)] transition-colors hover:border-[var(--app-line-strong)] hover:bg-[var(--app-hover)] hover:text-[var(--app-text-strong)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-ring)] motion-reduce:transition-none",
+  suggestionIcon:
+    "grid size-8 shrink-0 place-items-center rounded-lg bg-[var(--app-hover)] text-[var(--app-muted)]",
+  suggestionText: "min-w-0 flex-1",
   thread:
     "mx-auto flex w-full max-w-[var(--chat-max-width)] flex-col gap-[14px]",
   row: "flex justify-end",
@@ -53,16 +134,16 @@ const workspaceStyles = {
     "mt-[3px] block text-right text-[10.5px] leading-[1.4] text-[var(--app-muted)]",
   systemNote: "m-0 text-[12.5px] leading-[1.6] text-[var(--app-muted)]",
   composerWrap:
-    "flex-none px-5 pt-[10px] pb-[max(18px,env(safe-area-inset-bottom))] max-[900px]:px-3 max-[900px]:pb-[14px]",
+    "flex-none px-5 pt-[10px] pb-[max(18px,env(safe-area-inset-bottom))] max-[900px]:px-3 max-[900px]:pb-[max(14px,env(safe-area-inset-bottom))]",
   composer:
     "mx-auto flex w-full max-w-[var(--chat-max-width)] flex-col gap-1.5 rounded-[18px] border border-[var(--app-line-strong)] bg-[var(--app-surface)] px-[10px] pt-[10px] pb-2 transition-colors focus-within:border-[var(--app-ring)] motion-reduce:transition-none",
   textarea:
-    "max-h-40 min-h-6 w-full resize-none border-0 bg-transparent px-1 py-0.5 text-[length:var(--chat-font-size)] leading-[1.55] text-[var(--app-text)] outline-none placeholder:text-[var(--app-muted)]",
-  actions: "flex items-center gap-1.5",
+    "max-h-40 min-h-6 w-full resize-none border-0 bg-transparent px-1 py-0.5 text-[length:var(--chat-font-size)] leading-[1.55] text-[var(--app-text)] outline-none placeholder:text-[var(--app-muted)] max-[640px]:min-h-10",
+  actions: "flex flex-wrap items-center gap-1.5",
   iconBtn:
-    "grid size-8 cursor-pointer place-items-center rounded-[9px] border-0 bg-transparent p-0 text-[var(--app-muted)] hover:enabled:bg-[var(--app-hover)] hover:enabled:text-[var(--app-text-strong)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-ring)] disabled:cursor-not-allowed disabled:opacity-50 aria-[disabled=true]:cursor-pointer aria-[disabled=true]:text-[var(--app-muted)]",
+    "grid size-9 cursor-pointer place-items-center rounded-[9px] border-0 bg-transparent p-0 text-[var(--app-muted)] hover:enabled:bg-[var(--app-hover)] hover:enabled:text-[var(--app-text-strong)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-ring)] disabled:cursor-not-allowed disabled:opacity-50 max-[640px]:size-11",
   send:
-    "ml-auto grid size-8 cursor-pointer place-items-center rounded-full border-0 bg-[var(--app-active)] p-0 text-[var(--app-muted)] transition-colors disabled:cursor-not-allowed motion-reduce:transition-none",
+    "ml-auto grid size-9 cursor-pointer place-items-center rounded-full border-0 bg-[var(--app-active)] p-0 text-[var(--app-muted)] transition-colors disabled:cursor-not-allowed motion-reduce:transition-none max-[640px]:size-11",
   sendActive:
     "cursor-pointer bg-[var(--app-contrast)] text-[var(--app-contrast-text)] hover:opacity-[0.86]",
   notice:
@@ -74,6 +155,27 @@ const workspaceStyles = {
     "mb-3 inline-flex items-center rounded-full border border-[var(--app-line)] bg-[var(--app-hover)] px-[9px] py-[3px] text-[11px] tracking-[0.04em] text-[var(--app-muted)] uppercase",
   placeholderFoot:
     "mt-4 border-t border-[var(--app-line)] pt-[14px] text-[12.5px] leading-[1.65] text-[var(--app-muted)]",
+  pendingAttachments:
+    "flex max-w-full gap-2 overflow-x-auto pb-1 [scrollbar-width:thin]",
+  pendingAttachment:
+    "flex w-[min(220px,70vw)] min-w-0 shrink-0 items-center gap-2 rounded-xl border border-[var(--app-line)] bg-[var(--app-hover)] p-2",
+  attachmentThumbnail:
+    "size-11 shrink-0 rounded-lg object-cover",
+  attachmentFileIcon:
+    "grid size-11 shrink-0 place-items-center rounded-lg bg-[var(--app-active)] text-[var(--app-text-soft)]",
+  attachmentText: "min-w-0 flex-1",
+  attachmentName: "block truncate text-[12px] font-medium text-[var(--app-text)]",
+  attachmentSize: "mt-0.5 block text-[11px] text-[var(--app-muted)]",
+  removeAttachment:
+    "grid size-8 shrink-0 place-items-center rounded-lg border-0 bg-transparent text-[var(--app-muted)] hover:bg-[var(--app-active)] hover:text-[var(--app-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-ring)]",
+  messageAttachments:
+    "mb-2 grid max-w-full grid-cols-1 gap-1.5 min-[420px]:grid-cols-2",
+  messageImageLink:
+    "block min-w-0 overflow-hidden rounded-xl border border-[var(--app-line)]",
+  messageImage: "max-h-56 w-full object-cover",
+  messageFile:
+    "flex min-w-0 items-center gap-2 rounded-xl border border-[var(--app-line)] bg-[var(--app-surface)] p-2 text-[var(--app-text)]",
+  fileNote: "m-0 px-1 text-[11px] leading-[1.45] text-[var(--app-muted)]",
 };
 
 const SECTION_TITLES: Record<string, string> = {
@@ -87,10 +189,10 @@ const SECTION_TITLES: Record<string, string> = {
 };
 
 const SUGGESTIONS = [
-  "Susun rencana belajar minggu ini",
-  "Ringkas isi PDF tugas",
-  "Buat jadwal dari daftar deadline",
-  "Pecah tugas besar jadi langkah kecil",
+  { text: "Rencanakan belajar minggu ini", icon: CalendarDays },
+  { text: "Ringkas bahan tugas", icon: FileText },
+  { text: "Susun jadwal dari deadline", icon: BookOpen },
+  { text: "Pecah tugas jadi langkah kecil", icon: ListChecks },
 ];
 
 const CHAT_FONT_SIZES: Record<ChatTextSize, string> = {
@@ -111,6 +213,7 @@ const timeFormat = new Intl.DateTimeFormat("id-ID", {
 
 type WorkspaceProps = {
   active: string;
+  onNavigate: (id: string) => void;
   onOpenNav: () => void;
   onHint: (id: string, rect: DOMRect) => void;
   onComposerFocus: (rect: DOMRect) => void;
@@ -121,6 +224,7 @@ type WorkspaceProps = {
 
 export default function Workspace({
   active,
+  onNavigate,
   onOpenNav,
   onHint,
   onComposerFocus,
@@ -132,8 +236,22 @@ export default function Workspace({
   const [draft, setDraft] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
+  const [attachments, setAttachments] = useState<LocalAttachment[]>([]);
+  const [attachmentNotice, setAttachmentNotice] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const photoInputRef = useRef<HTMLInputElement>(null);
+  const objectUrlsRef = useRef(new Set<string>());
+  const attachmentIdRef = useRef(0);
+
+  useEffect(
+    () => () => {
+      objectUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+      objectUrlsRef.current.clear();
+    },
+    []
+  );
 
   useEffect(() => {
     if (!getPreferences().persistDraft) return;
@@ -171,13 +289,17 @@ export default function Workspace({
 
   const submit = () => {
     const text = draft.trim();
-    if (!text) return;
+    if (!text && attachments.length === 0) return;
     setMessages((prev) => [
       ...prev,
-      { id: Date.now(), text, at: Date.now() },
+      { id: Date.now(), text, at: Date.now(), attachments },
     ]);
     setDraft("");
-    setNotice("Pesan belum dikirim. Chat belum terhubung ke backend agent.");
+    setAttachments([]);
+    setAttachmentNotice(null);
+    setNotice(
+      "Pesan dan lampiran hanya tampil di sesi ini. Backend AI belum terhubung, jadi belum ada yang dikirim."
+    );
   };
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -203,6 +325,60 @@ export default function Workspace({
   const pickSuggestion = (text: string) => {
     setDraft(text);
     textareaRef.current?.focus();
+  };
+
+  const addFiles = (selectedFiles: FileList | null) => {
+    if (!selectedFiles?.length) return;
+
+    const accepted: LocalAttachment[] = [];
+    const rejected: string[] = [];
+    let remaining = MAX_ATTACHMENTS - attachments.length;
+
+    Array.from(selectedFiles).forEach((file) => {
+      const extension = getExtension(file.name);
+      const isImage = IMAGE_EXTENSIONS.has(extension);
+      const canPreview = PREVIEWABLE_IMAGE_EXTENSIONS.has(extension);
+      const supported =
+        isImage || DOCUMENT_EXTENSIONS.has(extension);
+
+      if (remaining <= 0) {
+        rejected.push(`${file.name}: maksimal ${MAX_ATTACHMENTS} lampiran.`);
+      } else if (!supported) {
+        rejected.push(`${file.name}: jenis file belum didukung.`);
+      } else if (file.size > MAX_ATTACHMENT_BYTES) {
+        rejected.push(`${file.name}: ukuran file maksimal 10 MB.`);
+      } else {
+        const url = URL.createObjectURL(file);
+        objectUrlsRef.current.add(url);
+        accepted.push({
+          id: `${Date.now()}-${attachmentIdRef.current++}`,
+          file,
+          url,
+          isImage,
+          canPreview,
+        });
+        remaining -= 1;
+      }
+    });
+
+    if (accepted.length) {
+      setAttachments((current) => [...current, ...accepted]);
+    }
+    setAttachmentNotice(
+      rejected.length
+        ? rejected.join(" ")
+        : accepted.length
+          ? null
+          : "Pilih file yang didukung."
+    );
+  };
+
+  const removeAttachment = (attachment: LocalAttachment) => {
+    URL.revokeObjectURL(attachment.url);
+    objectUrlsRef.current.delete(attachment.url);
+    setAttachments((current) =>
+      current.filter((item) => item.id !== attachment.id)
+    );
   };
 
   const title = SECTION_TITLES[active] ?? "BrekVerse AI";
@@ -242,35 +418,106 @@ export default function Workspace({
           <div className={workspaceStyles.scroll} ref={scrollRef}>
             {messages.length === 0 ? (
               <div className={workspaceStyles.empty}>
-                <div className={workspaceStyles.emptyMark}>
-                  <BrandMark className="size-[22px]" />
+                <div className={workspaceStyles.emptyIntro}>
+                  <div className={workspaceStyles.emptyMark}>
+                    <BrandMark className="size-[22px]" />
+                  </div>
+                  <span className={workspaceStyles.emptyEyebrow}>
+                    BrekVerse AI
+                  </span>
+                  <h1 className={workspaceStyles.emptyTitle}>
+                    Halo, mau mulai dari mana?
+                  </h1>
+                  <p className={workspaceStyles.emptyText}>
+                    Tulis pesan atau pilih contoh untuk mengisi kotak chat.
+                    Balasan AI belum tersedia karena backend belum terhubung.
+                  </p>
                 </div>
-                <h1 className={workspaceStyles.emptyTitle}>
-                  Halo, apa yang bisa saya bantu?
-                </h1>
-                <p className={workspaceStyles.emptyText}>
-                  Tanyakan materi, minta ringkasan dokumen, atau susun rencana
-                  tugas. Agent hanya menjalankan tindakan setelah kamu setujui.
-                </p>
                 {preferences.showSuggestions ? (
-                  <div className={workspaceStyles.suggestions}>
-                    {SUGGESTIONS.map((text) => (
+                  <>
+                    <span className={workspaceStyles.suggestionHeading}>
+                      Contoh untuk memulai
+                    </span>
+                    <div className={workspaceStyles.suggestions}>
+                    {SUGGESTIONS.map(({ text, icon: Icon }) => (
                       <button
                         key={text}
                         className={workspaceStyles.suggestion}
                         onClick={() => pickSuggestion(text)}
                       >
-                        {text}
+                        <span className={workspaceStyles.suggestionIcon}>
+                          <Icon size={15} strokeWidth={1.8} aria-hidden="true" />
+                        </span>
+                        <span className={workspaceStyles.suggestionText}>
+                          {text}
+                        </span>
+                        <ArrowUpRight
+                          size={15}
+                          className="shrink-0 text-[var(--app-muted)]"
+                          aria-hidden="true"
+                        />
                       </button>
                     ))}
-                  </div>
+                    </div>
+                  </>
                 ) : null}
+                <p className="mt-4 text-[11.5px] leading-relaxed text-[var(--app-muted)]">
+                  File dan foto bisa dilampirkan untuk pratinjau lokal, belum
+                  untuk dianalisis AI.
+                </p>
               </div>
             ) : (
               <div className={workspaceStyles.thread}>
                 {messages.map((message) => (
                   <div key={message.id} className={workspaceStyles.row}>
                     <div className={workspaceStyles.bubble}>
+                      {message.attachments.length ? (
+                        <div className={workspaceStyles.messageAttachments}>
+                          {message.attachments.map((attachment) =>
+                            attachment.canPreview ? (
+                              <a
+                                key={attachment.id}
+                                href={attachment.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className={workspaceStyles.messageImageLink}
+                                aria-label={`Buka foto ${attachment.file.name}`}
+                              >
+                                <Image
+                                  src={attachment.url}
+                                  alt={attachment.file.name}
+                                  width={220}
+                                  height={220}
+                                  unoptimized
+                                  className={workspaceStyles.messageImage}
+                                />
+                              </a>
+                            ) : (
+                              <a
+                                key={attachment.id}
+                                href={attachment.url}
+                                download={attachment.file.name}
+                                className={workspaceStyles.messageFile}
+                                title={`Unduh ${attachment.file.name}`}
+                              >
+                                <FileText
+                                  size={17}
+                                  className="shrink-0 text-[var(--app-muted)]"
+                                  aria-hidden="true"
+                                />
+                                <span className="min-w-0">
+                                  <span className={workspaceStyles.attachmentName}>
+                                    {attachment.file.name}
+                                  </span>
+                                  <span className={workspaceStyles.attachmentSize}>
+                                    {formatFileSize(attachment.file.size)}
+                                  </span>
+                                </span>
+                              </a>
+                            )
+                          )}
+                        </div>
+                      ) : null}
                       {message.text}
                       {preferences.showTimestamps ? (
                         <time
@@ -292,6 +539,50 @@ export default function Workspace({
 
           <div className={workspaceStyles.composerWrap}>
             <form className={workspaceStyles.composer} onSubmit={onSubmit}>
+              {attachments.length ? (
+                <div
+                  className={workspaceStyles.pendingAttachments}
+                  aria-label="Lampiran yang akan ditambahkan"
+                >
+                  {attachments.map((attachment) => (
+                    <div
+                      key={attachment.id}
+                      className={workspaceStyles.pendingAttachment}
+                    >
+                      {attachment.canPreview ? (
+                        <Image
+                          src={attachment.url}
+                          alt={`Pratinjau ${attachment.file.name}`}
+                          width={44}
+                          height={44}
+                          unoptimized
+                          className={workspaceStyles.attachmentThumbnail}
+                        />
+                      ) : (
+                        <span className={workspaceStyles.attachmentFileIcon}>
+                          <FileText size={18} aria-hidden="true" />
+                        </span>
+                      )}
+                      <span className={workspaceStyles.attachmentText}>
+                        <span className={workspaceStyles.attachmentName}>
+                          {attachment.file.name}
+                        </span>
+                        <span className={workspaceStyles.attachmentSize}>
+                          {formatFileSize(attachment.file.size)}
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        className={workspaceStyles.removeAttachment}
+                        aria-label={`Hapus lampiran ${attachment.file.name}`}
+                        onClick={() => removeAttachment(attachment)}
+                      >
+                        <X size={15} aria-hidden="true" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
               <textarea
                 ref={textareaRef}
                 className={workspaceStyles.textarea}
@@ -302,17 +593,45 @@ export default function Workspace({
                   onComposerFocus(event.currentTarget.getBoundingClientRect())
                 }
                 onBlur={onComposerBlur}
-                placeholder="Tanya apa saja, atau tempel tugasmu di sini"
+                placeholder="Tulis pesan atau lampirkan file dan foto"
                 rows={1}
                 aria-label="Pesan untuk BrekVerse AI"
               />
               <div className={workspaceStyles.actions}>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  className="sr-only"
+                  accept=".csv,.doc,.docx,.md,.pdf,.ppt,.pptx,.txt,.xls,.xlsx,.avif,.gif,.heic,.heif,.jpeg,.jpg,.png,.webp"
+                  multiple
+                  tabIndex={-1}
+                  aria-label="Pilih dokumen"
+                  onChange={(event) => {
+                    addFiles(event.currentTarget.files);
+                    event.currentTarget.value = "";
+                  }}
+                />
+                <input
+                  ref={photoInputRef}
+                  type="file"
+                  className="sr-only"
+                  accept="image/*"
+                  capture="environment"
+                  multiple
+                  tabIndex={-1}
+                  aria-label="Pilih atau ambil foto"
+                  onChange={(event) => {
+                    addFiles(event.currentTarget.files);
+                    event.currentTarget.value = "";
+                  }}
+                />
                 <button
                   type="button"
                   className={workspaceStyles.iconBtn}
-                  aria-label="Lampirkan dokumen"
-                  title="Unggah dokumen belum tersedia"
-                  aria-disabled="true"
+                  aria-label="Lampirkan file"
+                  title="Lampirkan file"
+                  disabled={attachments.length >= MAX_ATTACHMENTS}
+                  onClick={() => fileInputRef.current?.click()}
                   onMouseEnter={(event) =>
                     onHint("attach", event.currentTarget.getBoundingClientRect())
                   }
@@ -321,17 +640,32 @@ export default function Workspace({
                     onHint("attach", event.currentTarget.getBoundingClientRect())
                   }
                   onBlur={onIntentEnd}
-                  onClick={(event) =>
-                    onHint("attach", event.currentTarget.getBoundingClientRect())
-                  }
                 >
                   <Paperclip size={17} strokeWidth={1.7} />
+                </button>
+                <button
+                  type="button"
+                  className={workspaceStyles.iconBtn}
+                  aria-label="Tambah foto atau buka kamera"
+                  title="Tambah foto atau buka kamera"
+                  disabled={attachments.length >= MAX_ATTACHMENTS}
+                  onClick={() => photoInputRef.current?.click()}
+                  onMouseEnter={(event) =>
+                    onHint("attach", event.currentTarget.getBoundingClientRect())
+                  }
+                  onMouseLeave={onIntentEnd}
+                  onFocus={(event) =>
+                    onHint("attach", event.currentTarget.getBoundingClientRect())
+                  }
+                  onBlur={onIntentEnd}
+                >
+                  <Camera size={17} strokeWidth={1.7} />
                 </button>
                 <button
                   type="submit"
                   className={`${workspaceStyles.send} ${draft.trim() ? workspaceStyles.sendActive : ""}`}
                   aria-label="Kirim pesan"
-                  disabled={!draft.trim()}
+                  disabled={!draft.trim() && attachments.length === 0}
                 >
                   <ArrowUp size={17} strokeWidth={2} />
                 </button>
@@ -342,6 +676,17 @@ export default function Workspace({
                 Enter menambah baris. Ctrl + Enter mengirim pesan.
               </p>
             ) : null}
+            {attachments.length ? (
+              <p className={workspaceStyles.fileNote}>
+                {attachments.length}/{MAX_ATTACHMENTS} lampiran · Maks. 10 MB
+                per file · hanya pratinjau lokal
+              </p>
+            ) : null}
+            {attachmentNotice ? (
+              <p className={workspaceStyles.notice} role="alert">
+                {attachmentNotice}
+              </p>
+            ) : null}
             {notice ? (
               <p className={workspaceStyles.notice} role="status">
                 {notice}
@@ -349,6 +694,14 @@ export default function Workspace({
             ) : null}
           </div>
         </div>
+      ) : active === "dashboard" ? (
+        <Dashboard onNavigate={onNavigate} />
+      ) : active === "tasks" ? (
+        <Tasks onNavigate={onNavigate} />
+      ) : active === "calendar" ? (
+        <Calendar onNavigate={onNavigate} />
+      ) : active === "integrations" ? (
+        <Integrations />
       ) : active === "settings" ? (
         <SettingsPanel
           onResetPreferences={onResetPreferences}

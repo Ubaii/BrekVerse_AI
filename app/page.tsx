@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Sidebar from "../components/sidebar";
 import Workspace from "../components/workspace";
-import AuthDialog from "./auth/_components/auth-dialog";
+import AuthDialog from "./login/_components/auth-dialog";
 import RobotScene from "../components/chat/robot-scene";
 import type {
   RobotEmotion,
@@ -25,7 +25,7 @@ import {
   resetPreferences,
   useAppPreferences,
 } from "../lib/preferences";
-import { signOutCurrentUser, useAuthUser } from "./auth/_lib/auth";
+import { signOutCurrentUser, useAuthUser } from "./login/_lib/auth";
 
 const speechDuration = (message: string) =>
   Math.min(14000, Math.max(3200, message.length * 34));
@@ -263,6 +263,7 @@ export default function Page() {
       <Workspace
         key={chatKey}
         active={active}
+        onNavigate={navigate}
         onOpenNav={() => setNavOpen(true)}
         onHint={showControlHint}
         onComposerFocus={onComposerFocus}

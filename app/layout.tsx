@@ -17,7 +17,7 @@ export const metadata: Metadata = {
   description: "Beyond AI. Into Intelligent Action.",
 };
 
-const THEME_SCRIPT = `(function(){try{var raw=localStorage.getItem('brekverse-preferences');var data=raw?JSON.parse(raw):{};var theme=data.theme||'system';var dark=theme==='dark'||(theme==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);var root=document.documentElement;root.classList.toggle('dark',dark);root.classList.toggle('reduce-motion',data.reduceMotion===true);root.dataset.theme=theme;root.style.colorScheme=dark?'dark':'light';}catch(error){}})();`;
+const THEME_SCRIPT = `(function(){try{var raw=localStorage.getItem('brekverse-preferences');var data=raw?JSON.parse(raw):{};var theme=data.theme||'system';var dark=theme==='dark'||(theme==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);var root=document.documentElement;root.classList.toggle('dark',dark);root.classList.toggle('reduce-motion',data.reduceMotion===true);root.dataset.theme=theme;root.dataset.highContrast=String(data.highContrast===true);root.dataset.underlineLinks=String(data.underlineLinks===true);root.style.colorScheme=dark?'dark':'light';}catch(error){}})();`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
