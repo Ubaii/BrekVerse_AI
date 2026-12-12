@@ -461,11 +461,15 @@ export default function RobotScene({
     const chooseRoam = (scale: number) => {
       const bx = Math.max(1.5, view.width / 2 - 2.5 * scale);
       const by = Math.max(1.5, view.height / 2 - 3.0 * scale);
-      roam.set(
-        (Math.random() * 2 - 1) * bx,
-        (Math.random() * 2 - 1) * by,
-        0
-      );
+      if (view.width < 14) {
+        roam.set(bx, (Math.random() * 2 - 1) * by, 0);
+      } else {
+        roam.set(
+          (Math.random() * 2 - 1) * bx,
+          (Math.random() * 2 - 1) * by,
+          0
+        );
+      }
       const calm = live.current.motion === "calm" ? 1.9 : 1;
       nextRoamAt = t + (3.2 + Math.random() * 2.8) * calm;
     };
@@ -479,7 +483,8 @@ export default function RobotScene({
       const { emotion: emo, speaking: talk, intent: currentIntent, target: anchor } = live.current;
       const tgt = TARGETS[emo];
       const calmFactor = live.current.motion === "calm" ? 0.52 : 1;
-      const targetScale = ROBOT_SCALES[live.current.size];
+      const viewportScale = clamp(view.width / 18, 0.54, 1);
+      const targetScale = ROBOT_SCALES[live.current.size] * viewportScale;
       currentScale += (targetScale - currentScale) * (1 - Math.exp(-dt * 6));
 
       if (!placed) {

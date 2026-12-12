@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Sidebar from "../components/sidebar";
 import Workspace from "../components/workspace";
+import AuthDialog from "./auth/_components/auth-dialog";
 import RobotScene from "../components/chat/robot-scene";
 import type {
   RobotEmotion,
@@ -20,10 +21,11 @@ import {
   ROBOT_NAME,
 } from "../lib/robot-copy";
 import {
+  getPreferences,
   resetPreferences,
   useAppPreferences,
 } from "../lib/preferences";
-import styles from "./page.module.css";
+import { signOutCurrentUser, useAuthUser } from "./auth/_lib/auth";
 
 const speechDuration = (message: string) =>
   Math.min(14000, Math.max(3200, message.length * 34));
@@ -58,15 +60,15 @@ function anchorAboveComposer(rect: DOMRect): ScreenPoint {
 export default function Page() {
   const [active, setActive] = useState("chat");
   const [navOpen, setNavOpen] = useState(false);
+  const [authOpen, setAuthOpen] = useState(false);
   const [chatKey, setChatKey] = useState(0);
   const [robotMessage, setRobotMessage] = useState<string | null>(null);
   const [robotEmotion, setRobotEmotion] = useState<RobotEmotion>("happy");
   const [robotSpeaking, setRobotSpeaking] = useState(false);
-  const [robotIntent, setRobotIntent] = useState<RobotIntent>("greeting");
-  const [robotTarget, setRobotTarget] = useState<ScreenPoint | null>(
-    GREETING_ANCHOR
-  );
+  const [robotIntent, setRobotIntent] = useState<RobotIntent>("roam");
+  const [robotTarget, setRobotTarget] = useState<ScreenPoint | null>(null);
   const preferences = useAppPreferences();
+  const { user } = useAuthUser();
   const speechTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const introTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const robotSpeechRef = useRef<HTMLParagraphElement>(null);
@@ -107,6 +109,7 @@ export default function Page() {
 
   const onRobotTap = useCallback(
     (target: RobotTapTarget) => {
+      if (!getPreferences().robotReactions) return;
       clearIntro();
       const isBellyTap = target === "belly";
       const message = isBellyTap
@@ -124,12 +127,21 @@ export default function Page() {
 
   // Perkenalan Brexa saat halaman dibuka atau di-refresh.
   useEffect(() => {
+    const stored = getPreferences();
+    if (!stored.robotEnabled || !stored.introEnabled) return;
+
     const helloAt = 900;
     const introAt = helloAt + speechDuration(GREETING_HELLO) + 420;
     const roamAt = introAt + speechDuration(GREETING_INTRO) + 420;
     const timers = introTimers.current;
 
-    timers.push(setTimeout(() => announce(GREETING_HELLO, "happy"), helloAt));
+    timers.push(
+      setTimeout(() => {
+        setRobotIntent("greeting");
+        setRobotTarget(GREETING_ANCHOR);
+        announce(GREETING_HELLO, "happy");
+      }, helloAt)
+    );
     timers.push(setTimeout(() => announce(GREETING_INTRO, "happy"), introAt));
     timers.push(
       setTimeout(() => {
@@ -161,6 +173,7 @@ export default function Page() {
       setRobotTarget(null);
       return;
     }
+    if (!getPreferences().robotHints) return;
     clearIntro();
     setRobotIntent("cursor");
     setRobotTarget(rect ? anchorNearRect(rect) : null);
@@ -206,18 +219,43 @@ export default function Page() {
     resetPreferences();
   };
 
+  const openAuth = () => {
+    clearIntro();
+    setNavOpen(false);
+    setAuthOpen(true);
+  };
+
+  const handleSignOut = async () => {
+    clearIntro();
+    const error = await signOutCurrentUser();
+    announce(
+      error ?? "Kamu sudah keluar dari akun. Sampai jumpa lagi!",
+      error ? "sad" : "happy",
+      finishExplanation
+    );
+  };
+
+  const storedName = user?.user_metadata?.full_name;
+  const accountName =
+    typeof storedName === "string" && storedName.trim().length > 0
+      ? storedName.trim()
+      : (user?.email?.split("@")[0] ?? "Akun");
+
   return (
-    <div className={styles.shell}>
+    <div className="flex h-dvh overflow-hidden bg-[var(--app-bg)] text-[var(--app-text)]">
       <Sidebar
         active={active}
         onNavigate={navigate}
         onPreview={previewNavigation}
         onNewChat={newChat}
+        onAuth={openAuth}
+        user={user ? { name: accountName, email: user.email ?? "" } : null}
+        onSignOut={handleSignOut}
         mobileOpen={navOpen}
       />
       {navOpen ? (
         <button
-          className={styles.backdrop}
+          className="fixed inset-0 z-40 hidden cursor-pointer border-0 bg-black/60 p-0 max-[900px]:block"
           aria-label="Tutup navigasi"
           onClick={() => setNavOpen(false)}
         />
@@ -233,8 +271,10 @@ export default function Page() {
         onResetPreferences={resetAllPreferences}
       />
 
+      <AuthDialog open={authOpen} onOpenChange={setAuthOpen} />
+
       {preferences.robotEnabled ? (
-        <div className={styles.robotLayer}>
+        <div className="pointer-events-none fixed inset-0 z-30">
           <RobotScene
             emotion={robotEmotion}
             speaking={robotSpeaking}
@@ -249,12 +289,16 @@ export default function Page() {
             <p
               ref={robotSpeechRef}
               key={robotMessage}
-              className={styles.robotSpeech}
+              className="pointer-events-none fixed z-[31] m-0 max-w-[min(340px,calc(100vw-24px))] -translate-y-full rounded-[14px_14px_14px_4px] border border-[var(--app-line-strong)] bg-[var(--app-speech-bg)] px-[14px] pt-[11px] pb-3 text-[13px] leading-[1.55] text-[var(--app-text-soft)] shadow-[var(--app-speech-shadow)] animate-in fade-in duration-150 motion-reduce:animate-none max-[640px]:max-h-[104px] max-[640px]:max-w-[min(220px,calc(100vw-24px))] max-[640px]:overflow-hidden max-[640px]:px-2.5 max-[640px]:py-2 max-[640px]:text-[11.5px] max-[640px]:leading-[1.4]"
               role="status"
               aria-live="polite"
             >
-              <span className={styles.robotName}>{ROBOT_NAME}</span>
-              {robotMessage}
+              <span className="mb-[3px] block text-[10.5px] font-semibold tracking-[0.08em] text-[var(--app-muted)] uppercase max-[640px]:text-[9px]">
+                {ROBOT_NAME}
+              </span>
+              <span className="max-[640px]:overflow-hidden max-[640px]:break-words max-[640px]:[display:-webkit-box] max-[640px]:[-webkit-box-orient:vertical] max-[640px]:[-webkit-line-clamp:4]">
+                {robotMessage}
+              </span>
             </p>
           ) : null}
         </div>

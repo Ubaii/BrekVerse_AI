@@ -4,6 +4,7 @@ export type ThemeMode = "system" | "light" | "dark";
 export type RobotSize = "small" | "medium" | "large";
 export type RobotMotion = "lively" | "calm";
 export type ChatTextSize = "small" | "medium" | "large";
+export type ChatWidth = "comfortable" | "wide";
 
 export type AppPreferences = {
   theme: ThemeMode;
@@ -11,9 +12,16 @@ export type AppPreferences = {
   robotSize: RobotSize;
   robotMotion: RobotMotion;
   introEnabled: boolean;
+  robotHints: boolean;
+  robotReactions: boolean;
   reduceMotion: boolean;
   chatTextSize: ChatTextSize;
+  chatWidth: ChatWidth;
   enterToSend: boolean;
+  showSuggestions: boolean;
+  persistDraft: boolean;
+  showTimestamps: boolean;
+  autoFocusComposer: boolean;
 };
 
 export const DEFAULT_PREFERENCES: AppPreferences = {
@@ -22,9 +30,16 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   robotSize: "medium",
   robotMotion: "lively",
   introEnabled: true,
+  robotHints: true,
+  robotReactions: true,
   reduceMotion: false,
   chatTextSize: "medium",
+  chatWidth: "comfortable",
   enterToSend: true,
+  showSuggestions: true,
+  persistDraft: false,
+  showTimestamps: false,
+  autoFocusComposer: false,
 };
 
 export const PREFERENCES_KEY = "brekverse-preferences";
@@ -43,6 +58,9 @@ const isRobotMotion = (value: unknown): value is RobotMotion =>
 
 const isChatTextSize = (value: unknown): value is ChatTextSize =>
   value === "small" || value === "medium" || value === "large";
+
+const isChatWidth = (value: unknown): value is ChatWidth =>
+  value === "comfortable" || value === "wide";
 
 function sanitize(raw: unknown): AppPreferences {
   if (!raw || typeof raw !== "object") return { ...DEFAULT_PREFERENCES };
@@ -63,6 +81,14 @@ function sanitize(raw: unknown): AppPreferences {
       typeof data.introEnabled === "boolean"
         ? data.introEnabled
         : DEFAULT_PREFERENCES.introEnabled,
+    robotHints:
+      typeof data.robotHints === "boolean"
+        ? data.robotHints
+        : DEFAULT_PREFERENCES.robotHints,
+    robotReactions:
+      typeof data.robotReactions === "boolean"
+        ? data.robotReactions
+        : DEFAULT_PREFERENCES.robotReactions,
     reduceMotion:
       typeof data.reduceMotion === "boolean"
         ? data.reduceMotion
@@ -70,10 +96,29 @@ function sanitize(raw: unknown): AppPreferences {
     chatTextSize: isChatTextSize(data.chatTextSize)
       ? data.chatTextSize
       : DEFAULT_PREFERENCES.chatTextSize,
+    chatWidth: isChatWidth(data.chatWidth)
+      ? data.chatWidth
+      : DEFAULT_PREFERENCES.chatWidth,
     enterToSend:
       typeof data.enterToSend === "boolean"
         ? data.enterToSend
         : DEFAULT_PREFERENCES.enterToSend,
+    showSuggestions:
+      typeof data.showSuggestions === "boolean"
+        ? data.showSuggestions
+        : DEFAULT_PREFERENCES.showSuggestions,
+    persistDraft:
+      typeof data.persistDraft === "boolean"
+        ? data.persistDraft
+        : DEFAULT_PREFERENCES.persistDraft,
+    showTimestamps:
+      typeof data.showTimestamps === "boolean"
+        ? data.showTimestamps
+        : DEFAULT_PREFERENCES.showTimestamps,
+    autoFocusComposer:
+      typeof data.autoFocusComposer === "boolean"
+        ? data.autoFocusComposer
+        : DEFAULT_PREFERENCES.autoFocusComposer,
   };
 }
 

@@ -1,9 +1,9 @@
-const STORAGE_KEY = "sidebar-collapsed";
-const CHANGE_EVENT = "sidebar-preference-change";
+export const SIDEBAR_STORAGE_KEY = "sidebar-collapsed";
+export const SIDEBAR_CHANGE_EVENT = "sidebar-preference-change";
 
 export function readSidebarCollapsed() {
   try {
-    return window.localStorage.getItem(STORAGE_KEY) === "1";
+    return window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === "1";
   } catch {
     return false;
   }
@@ -11,18 +11,18 @@ export function readSidebarCollapsed() {
 
 export function writeSidebarCollapsed(collapsed: boolean) {
   try {
-    window.localStorage.setItem(STORAGE_KEY, collapsed ? "1" : "0");
+    window.localStorage.setItem(SIDEBAR_STORAGE_KEY, collapsed ? "1" : "0");
   } catch {
     // Preferensi tetap berlaku selama sesi walau storage diblokir.
   }
-  window.dispatchEvent(new Event(CHANGE_EVENT));
+  window.dispatchEvent(new Event(SIDEBAR_CHANGE_EVENT));
 }
 
 export function subscribeSidebarPreference(onStoreChange: () => void) {
   window.addEventListener("storage", onStoreChange);
-  window.addEventListener(CHANGE_EVENT, onStoreChange);
+  window.addEventListener(SIDEBAR_CHANGE_EVENT, onStoreChange);
   return () => {
     window.removeEventListener("storage", onStoreChange);
-    window.removeEventListener(CHANGE_EVENT, onStoreChange);
+    window.removeEventListener(SIDEBAR_CHANGE_EVENT, onStoreChange);
   };
 }

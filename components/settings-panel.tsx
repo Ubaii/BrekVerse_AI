@@ -1,149 +1,101 @@
 "use client";
 
-import { useState } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   Bot,
-  CalendarDays,
-  Check,
   Cpu,
   Database,
   Info,
-  Mail,
-  MessageCircle,
-  Monitor,
-  Moon,
-  NotebookText,
+  MessageSquare,
+  Palette,
   Plug,
-  RotateCcw,
-  ShieldCheck,
-  Sun,
   type LucideIcon,
 } from "lucide-react";
-import { Switch } from "@/components/ui/switch";
 import {
-  updatePreferences,
+  PREFERENCES_EVENT,
+  PREFERENCES_KEY,
   useAppPreferences,
-  type RobotMotion,
-  type RobotSize,
-  type ThemeMode,
 } from "../lib/preferences";
-import styles from "./settings-panel.module.css";
+import {
+  CHAT_DRAFT_EVENT,
+  CHAT_DRAFT_KEY,
+  clearChatDraft,
+} from "../lib/chat-draft";
+import {
+  SIDEBAR_CHANGE_EVENT,
+  SIDEBAR_STORAGE_KEY,
+  readSidebarCollapsed,
+  subscribeSidebarPreference,
+  writeSidebarCollapsed,
+} from "../lib/sidebar-preference";
+import AppearancePage from "./settings/appearance-page";
+import ChatPage from "./settings/chat-page";
+import BrexaPage from "./settings/brexa-page";
+import DataPage from "./settings/data-page";
+import ModelPage from "./settings/model-page";
+import IntegrationsPage from "./settings/integrations-page";
+import AboutPage from "./settings/about-page";
+import { settingsStyles as styles } from "./settings/settings-classes";
 
-type Option<T extends string> = {
-  value: T;
+type SettingsPageId =
+  | "tampilan"
+  | "chat"
+  | "brexa"
+  | "data"
+  | "model"
+  | "integrasi"
+  | "tentang";
+
+const PAGES: {
+  id: SettingsPageId;
   label: string;
-  icon?: LucideIcon;
-};
-
-const THEME_OPTIONS: Option<ThemeMode>[] = [
-  { value: "system", label: "Default", icon: Monitor },
-  { value: "light", label: "Terang", icon: Sun },
-  { value: "dark", label: "Gelap", icon: Moon },
-];
-
-const SIZE_OPTIONS: Option<RobotSize>[] = [
-  { value: "small", label: "Kecil" },
-  { value: "medium", label: "Sedang" },
-  { value: "large", label: "Besar" },
-];
-
-const MOTION_OPTIONS: Option<RobotMotion>[] = [
-  { value: "lively", label: "Leluasa" },
-  { value: "calm", label: "Tenang" },
-];
-
-const INTEGRATIONS: {
-  name: string;
-  description: string;
   icon: LucideIcon;
 }[] = [
-  {
-    name: "Google Calendar",
-    description: "Menyinkronkan jadwal kuliah dan deadline ke kalender.",
-    icon: CalendarDays,
-  },
-  {
-    name: "Gmail",
-    description: "Membaca dan mengirim email atas persetujuanmu.",
-    icon: Mail,
-  },
-  {
-    name: "WhatsApp",
-    description: "Mengirim pengingat atau pesan ke kontak yang kamu pilih.",
-    icon: MessageCircle,
-  },
-  {
-    name: "Notion",
-    description: "Menyimpan catatan dan ringkasan materi ke halaman Notion.",
-    icon: NotebookText,
-  },
+  { id: "tampilan", label: "Tampilan", icon: Palette },
+  { id: "chat", label: "Chat", icon: MessageSquare },
+  { id: "brexa", label: "Brexa", icon: Bot },
+  { id: "data", label: "Privasi & data", icon: Database },
+  { id: "model", label: "Model AI", icon: Cpu },
+  { id: "integrasi", label: "Integrasi", icon: Plug },
+  { id: "tentang", label: "Tentang", icon: Info },
 ];
 
-function Segmented<T extends string>({
-  name,
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  name: string;
-  label: string;
-  value: T;
-  options: Option<T>[];
-  onChange: (value: T) => void;
-}) {
-  return (
-    <div className={styles.segment} role="radiogroup" aria-label={label}>
-      {options.map((option) => {
-        const Icon = option.icon;
-        const active = value === option.value;
-        return (
-          <label
-            key={option.value}
-            className={styles.segmentOption}
-            data-active={active}
-          >
-            <input
-              className={styles.srOnly}
-              type="radio"
-              name={name}
-              value={option.value}
-              checked={active}
-              onChange={() => onChange(option.value)}
-            />
-            {Icon ? <Icon size={14} strokeWidth={1.8} aria-hidden="true" /> : null}
-            <span>{option.label}</span>
-          </label>
-        );
-      })}
-    </div>
-  );
+function subscribeSystemTheme(onStoreChange: () => void) {
+  const media = window.matchMedia("(prefers-color-scheme: dark)");
+  media.addEventListener("change", onStoreChange);
+  return () => media.removeEventListener("change", onStoreChange);
 }
 
-function ToggleRow({
-  title,
-  description,
-  checked,
-  onCheckedChange,
-}: {
-  title: string;
-  description: string;
-  checked: boolean;
-  onCheckedChange: (checked: boolean) => void;
-}) {
-  return (
-    <div className={styles.row}>
-      <div className={styles.rowText}>
-        <span className={styles.rowTitle}>{title}</span>
-        <span className={styles.rowDesc}>{description}</span>
-      </div>
-      <Switch
-        checked={checked}
-        onCheckedChange={onCheckedChange}
-        aria-label={title}
-      />
-    </div>
-  );
+function getSystemDark() {
+  return window.matchMedia("(prefers-color-scheme: dark)").matches;
+}
+
+function subscribeLocalData(onStoreChange: () => void) {
+  window.addEventListener("storage", onStoreChange);
+  window.addEventListener(PREFERENCES_EVENT, onStoreChange);
+  window.addEventListener(SIDEBAR_CHANGE_EVENT, onStoreChange);
+  window.addEventListener(CHAT_DRAFT_EVENT, onStoreChange);
+  return () => {
+    window.removeEventListener("storage", onStoreChange);
+    window.removeEventListener(PREFERENCES_EVENT, onStoreChange);
+    window.removeEventListener(SIDEBAR_CHANGE_EVENT, onStoreChange);
+    window.removeEventListener(CHAT_DRAFT_EVENT, onStoreChange);
+  };
+}
+
+function readKeyBytes(key: string) {
+  try {
+    const value = window.localStorage.getItem(key);
+    if (!value) return 0;
+    return new TextEncoder().encode(`${key}${value}`).length;
+  } catch {
+    return -1;
+  }
 }
 
 type SettingsPanelProps = {
@@ -154,272 +106,152 @@ export default function SettingsPanel({
   onResetPreferences,
 }: SettingsPanelProps) {
   const preferences = useAppPreferences();
+  const [page, setPage] = useState<SettingsPageId>("tampilan");
   const [notice, setNotice] = useState<string | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const pageRef = useRef<HTMLDivElement>(null);
+
+  const systemDark = useSyncExternalStore(
+    subscribeSystemTheme,
+    getSystemDark,
+    () => false
+  );
+  const sidebarCollapsed = useSyncExternalStore(
+    subscribeSidebarPreference,
+    readSidebarCollapsed,
+    () => false
+  );
+  const preferencesBytes = useSyncExternalStore(
+    subscribeLocalData,
+    () => readKeyBytes(PREFERENCES_KEY),
+    () => 0
+  );
+  const sidebarBytes = useSyncExternalStore(
+    subscribeLocalData,
+    () => readKeyBytes(SIDEBAR_STORAGE_KEY),
+    () => 0
+  );
+  const draftBytes = useSyncExternalStore(
+    subscribeLocalData,
+    () => readKeyBytes(CHAT_DRAFT_KEY),
+    () => 0
+  );
+
+  useEffect(() => {
+    if (!confirmReset) return;
+    const timer = setTimeout(() => setConfirmReset(false), 5000);
+    return () => clearTimeout(timer);
+  }, [confirmReset]);
+
+  const selectPage = (next: SettingsPageId) => {
+    setPage(next);
+    setNotice(null);
+    setConfirmReset(false);
+    pageRef.current?.scrollTo({
+      top: 0,
+      behavior: "auto",
+    });
+  };
+
+  const exportPreferences = () => {
+    const payload = {
+      app: "BrekVerse AI",
+      version: "0.1.0",
+      exportedAt: new Date().toISOString(),
+      preferences,
+      sidebarCollapsed,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "brekverse-preferensi.json";
+    link.click();
+    URL.revokeObjectURL(url);
+    setNotice("Preferensi diekspor sebagai berkas JSON.");
+    setConfirmReset(false);
+  };
 
   const reset = () => {
+    if (!confirmReset) {
+      setConfirmReset(true);
+      setNotice("Klik sekali lagi untuk mengembalikan semua preferensi.");
+      return;
+    }
     onResetPreferences();
-    setNotice("Preferensi dikembalikan ke bawaan. Tema mengikuti sistem.");
+    writeSidebarCollapsed(false);
+    clearChatDraft();
+    setConfirmReset(false);
+    setNotice("Semua preferensi dikembalikan ke bawaan.");
   };
 
   return (
-    <div className={styles.page}>
-      <div className={styles.inner}>
-        <header className={styles.intro}>
-          <h1 className={styles.introTitle}>Sesuaikan BrekVerse</h1>
-          <p className={styles.introText}>
-            Semua perubahan langsung diterapkan dan disimpan di perangkat ini.
-            Tidak ada data yang dikirim ke server karena backend belum tersambung.
-          </p>
-        </header>
-
-        <section className={styles.section} aria-labelledby="settings-tampilan">
-          <div className={styles.sectionHead}>
-            <h2 id="settings-tampilan">Tampilan</h2>
-            <p>Tema dan animasi antarmuka.</p>
-          </div>
-          <div className={styles.card}>
-            <div className={`${styles.row} ${styles.rowStack}`}>
-              <div className={styles.rowText}>
-                <span className={styles.rowTitle}>Tema</span>
-                <span className={styles.rowDesc}>
-                  Default mengikuti pengaturan terang atau gelap dari perangkatmu.
-                </span>
-              </div>
-              <Segmented
-                name="theme"
-                label="Tema"
-                value={preferences.theme}
-                options={THEME_OPTIONS}
-                onChange={(theme) => {
-                  updatePreferences({ theme });
-                  setNotice(null);
-                }}
-              />
-            </div>
-            <div className={styles.divider} />
-            <ToggleRow
-              title="Kurangi animasi"
-              description="Mematikan transisi dan animasi dekoratif. Gerak Brexa ikut dibuat lebih tenang."
-              checked={preferences.reduceMotion}
-              onCheckedChange={(reduceMotion) =>
-                updatePreferences({ reduceMotion })
-              }
-            />
-          </div>
-        </section>
-
-        <section className={styles.section} aria-labelledby="settings-brexa">
-          <div className={styles.sectionHead}>
-            <h2 id="settings-brexa">Brexa</h2>
-            <p>Atur asisten yang terbang di layar.</p>
-          </div>
-          <div className={styles.card}>
-            <ToggleRow
-              title="Tampilkan Brexa"
-              description="Saat dimatikan, robot disembunyikan. Penjelasan tetap bisa muncul lagi setelah dinyalakan."
-              checked={preferences.robotEnabled}
-              onCheckedChange={(robotEnabled) =>
-                updatePreferences({ robotEnabled })
-              }
-            />
-            <div className={styles.divider} />
-            <div className={`${styles.row} ${styles.rowStack}`}>
-              <div className={styles.rowText}>
-                <span className={styles.rowTitle}>Ukuran Brexa</span>
-                <span className={styles.rowDesc}>
-                  Ukuran robot di layar, tanpa mengubah isi antarmuka.
-                </span>
-              </div>
-              <Segmented
-                name="robot-size"
-                label="Ukuran Brexa"
-                value={preferences.robotSize}
-                options={SIZE_OPTIONS}
-                onChange={(robotSize) => updatePreferences({ robotSize })}
-              />
-            </div>
-            <div className={styles.divider} />
-            <div className={`${styles.row} ${styles.rowStack}`}>
-              <div className={styles.rowText}>
-                <span className={styles.rowTitle}>Gerak Brexa</span>
-                <span className={styles.rowDesc}>
-                  Leluasa membuat Brexa terbang ke seluruh layar. Tenang membuat
-                  perpindahannya lebih pelan dan jarang.
-                </span>
-              </div>
-              <Segmented
-                name="robot-motion"
-                label="Gerak Brexa"
-                value={preferences.robotMotion}
-                options={MOTION_OPTIONS}
-                onChange={(robotMotion) => updatePreferences({ robotMotion })}
-              />
-            </div>
-          </div>
-        </section>
-
-        <section className={styles.section} aria-labelledby="settings-model">
-          <div className={styles.sectionHead}>
-            <h2 id="settings-model">Model AI</h2>
-            <p>Status koneksi model yang dipakai agent.</p>
-          </div>
-          <div className={styles.card}>
-            <div className={styles.statusRow}>
-              <span className={styles.statusIcon}>
-                <Cpu size={17} strokeWidth={1.7} />
-              </span>
-              <div className={styles.rowText}>
-                <span className={styles.rowTitle}>Model aktif</span>
-                <span className={styles.rowDesc}>Belum ada model yang dipilih.</span>
-              </div>
-              <span className={styles.badge}>Belum tersedia</span>
-            </div>
-            <div className={styles.divider} />
-            <div className={styles.statusRow}>
-              <span className={styles.statusIcon}>
-                <Plug size={17} strokeWidth={1.7} />
-              </span>
-              <div className={styles.rowText}>
-                <span className={styles.rowTitle}>Gateway</span>
-                <span className={styles.rowDesc}>
-                  9Router sebagai gerbang model belum dikonfigurasi.
-                </span>
-              </div>
-              <span className={styles.badge}>Belum tersambung</span>
-            </div>
-            <div className={styles.divider} />
-            <p className={styles.note}>
-              Pemilihan model dan penyimpanan kunci API menunggu backend agent.
-              Halaman ini tidak menyamar sebagai fitur yang sudah aktif.
-            </p>
-          </div>
-        </section>
-
-        <section className={styles.section} aria-labelledby="settings-integrasi">
-          <div className={styles.sectionHead}>
-            <h2 id="settings-integrasi">Integrasi</h2>
-            <p>Layanan yang direncanakan, belum ada yang terhubung.</p>
-          </div>
-          <div className={styles.card}>
-            {INTEGRATIONS.map((integration, index) => {
-              const Icon = integration.icon;
+    <div className={styles.page} ref={pageRef}>
+      <div className={styles.layout}>
+        <nav className={styles.sideNav} aria-label="Halaman pengaturan">
+          <span className={styles.sideNavTitle}>Pengaturan</span>
+          <ul className="m-0 flex list-none flex-row gap-1 overflow-x-auto p-0 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden min-[901px]:flex-col min-[901px]:gap-px min-[901px]:overflow-visible min-[901px]:pb-0">
+            {PAGES.map((item) => {
+              const Icon = item.icon;
+              const active = page === item.id;
               return (
-                <div key={integration.name}>
-                  {index > 0 ? <div className={styles.divider} /> : null}
-                  <div className={styles.statusRow}>
-                    <span className={styles.statusIcon}>
-                      <Icon size={17} strokeWidth={1.7} />
-                    </span>
-                    <div className={styles.rowText}>
-                      <span className={styles.rowTitle}>{integration.name}</span>
-                      <span className={styles.rowDesc}>
-                        {integration.description}
-                      </span>
-                    </div>
-                    <span className={styles.badge}>Belum tersambung</span>
-                  </div>
-                </div>
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    className={styles.sideNavLink}
+                    aria-current={active ? "page" : undefined}
+                    onClick={() => selectPage(item.id)}
+                  >
+                    <Icon size={15} strokeWidth={1.8} aria-hidden="true" />
+                    <span>{item.label}</span>
+                  </button>
+                </li>
               );
             })}
-          </div>
-        </section>
+          </ul>
+          <p className={styles.sideNavFoot}>
+            Pilihan tersimpan otomatis di perangkat ini.
+          </p>
+        </nav>
 
-        <section className={styles.section} aria-labelledby="settings-data">
-          <div className={styles.sectionHead}>
-            <h2 id="settings-data">Privasi &amp; data</h2>
-            <p>Kendali atas preferensi yang tersimpan di browser.</p>
-          </div>
-          <div className={styles.card}>
-            <div className={styles.statusRow}>
-              <span className={styles.statusIcon}>
-                <Database size={17} strokeWidth={1.7} />
-              </span>
-              <div className={styles.rowText}>
-                <span className={styles.rowTitle}>Preferensi lokal</span>
-                <span className={styles.rowDesc}>
-                  Tema, ukuran, dan gerak robot disimpan di localStorage
-                  perangkat ini.
-                </span>
-              </div>
-              <span className={`${styles.badge} ${styles.badgeOk}`}>
-                <Check size={12} strokeWidth={2.4} aria-hidden="true" />
-                Aktif
-              </span>
-            </div>
-            <div className={styles.divider} />
-            <div className={styles.statusRow}>
-              <span className={styles.statusIcon}>
-                <ShieldCheck size={17} strokeWidth={1.7} />
-              </span>
-              <div className={styles.rowText}>
-                <span className={styles.rowTitle}>Riwayat chat</span>
-                <span className={styles.rowDesc}>
-                  Pesan belum disimpan. Riwayat hanya ada selama halaman terbuka.
-                </span>
-              </div>
-              <span className={styles.badge}>Belum tersimpan</span>
-            </div>
-            <div className={styles.divider} />
-            <div className={`${styles.row} ${styles.rowStack}`}>
-              <div className={styles.rowText}>
-                <span className={styles.rowTitle}>Kembalikan preferensi</span>
-                <span className={styles.rowDesc}>
-                  Menghapus tema, ukuran, dan gerak yang tersimpan.
-                </span>
-              </div>
-              <button type="button" className={styles.resetBtn} onClick={reset}>
-                <RotateCcw size={14} strokeWidth={1.9} />
-                Reset ke bawaan
-              </button>
-            </div>
-            {notice ? (
-              <p className={styles.notice} role="status">
-                {notice}
-              </p>
-            ) : null}
-          </div>
-        </section>
+        <div className={styles.inner}>
+          {page === "tampilan" ? (
+            <AppearancePage
+              preferences={preferences}
+              systemDark={systemDark}
+              sidebarCollapsed={sidebarCollapsed}
+            />
+          ) : null}
 
-        <section className={styles.section} aria-labelledby="settings-tentang">
-          <div className={styles.sectionHead}>
-            <h2 id="settings-tentang">Tentang</h2>
-            <p>Informasi build yang sedang kamu buka.</p>
-          </div>
-          <div className={styles.card}>
-            <div className={styles.aboutRow}>
-              <span className={styles.statusIcon}>
-                <Bot size={17} strokeWidth={1.7} />
-              </span>
-              <div className={styles.rowText}>
-                <span className={styles.rowTitle}>BrekVerse AI</span>
-                <span className={styles.rowDesc}>
-                  Beyond AI. Into Intelligent Action.
-                </span>
-              </div>
-            </div>
-            <div className={styles.divider} />
-            <div className={styles.aboutGrid}>
-              <div>
-                <span className={styles.aboutLabel}>Versi</span>
-                <span className={styles.aboutValue}>0.1.0</span>
-              </div>
-              <div>
-                <span className={styles.aboutLabel}>Status</span>
-                <span className={styles.aboutValue}>Frontend pratinjau</span>
-              </div>
-              <div>
-                <span className={styles.aboutLabel}>Backend</span>
-                <span className={styles.aboutValue}>Belum tersambung</span>
-              </div>
-            </div>
-            <div className={styles.divider} />
-            <p className={styles.note}>
-              <Info size={14} strokeWidth={1.8} aria-hidden="true" />
-              Tampilan ini mengutamakan status yang jujur: fitur yang belum punya
-              backend ditandai jelas, bukan diisi data palsu.
-            </p>
-          </div>
-        </section>
+          {page === "chat" ? (
+            <ChatPage preferences={preferences} draftBytes={draftBytes} />
+          ) : null}
+
+          {page === "brexa" ? (
+            <BrexaPage
+              preferences={preferences}
+              onOpenAppearance={() => selectPage("tampilan")}
+            />
+          ) : null}
+
+          {page === "data" ? (
+            <DataPage
+              preferencesBytes={preferencesBytes}
+              sidebarBytes={sidebarBytes}
+              draftBytes={draftBytes}
+              notice={notice}
+              confirmReset={confirmReset}
+              onExport={exportPreferences}
+              onReset={reset}
+            />
+          ) : null}
+
+          {page === "model" ? <ModelPage /> : null}
+          {page === "integrasi" ? <IntegrationsPage /> : null}
+          {page === "tentang" ? <AboutPage /> : null}
+        </div>
       </div>
     </div>
   );
