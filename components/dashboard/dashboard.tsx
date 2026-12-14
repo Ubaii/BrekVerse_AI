@@ -1,6 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import Image from "next/image";
+
 import {
   ArrowRight,
   Bell,
@@ -11,6 +13,11 @@ import {
   MessageSquare,
   Plug,
   type LucideIcon,
+  Target,
+  Flame,
+  Sparkles,
+  CheckCircle2,
+  CalendarClock,
 } from "lucide-react";
 import { INTEGRATIONS } from "../../lib/integrations";
 
@@ -52,6 +59,46 @@ const SUMMARY: {
     description: "Layanan eksternal belum aktif",
     icon: Plug,
     destination: "integrations",
+  },
+];
+
+const DEMO_GOALS = [
+  "Menyelesaikan tugas kuliah",
+  "Belajar materi AI selama 1 jam",
+  "Membaca buku 20 halaman",
+];
+
+const DEMO_TASKS = [
+  {
+    title: "Tugas Metodologi Penelitian",
+    subject: "Metodologi Penelitian",
+    deadline: "16 Desember",
+    priority: "Tinggi",
+  },
+  {
+    title: "Laporan Machine Learning",
+    subject: "Machine Learning",
+    deadline: "18 Desember",
+    priority: "Sedang",
+  },
+  {
+    title: "Tugas Keamanan Jaringan",
+    subject: "Keamanan Jaringan",
+    deadline: "20 Desember",
+    priority: "Sedang",
+  },
+];
+
+const DEMO_SCHEDULE = [
+  {
+    subject: "Machine Learning",
+    time: "08.00 – 10.00",
+    room: "Ruang D19",
+  },
+  {
+    subject: "Keamanan Jaringan",
+    time: "10.15 – 12.15",
+    room: "Ruang D19",
   },
 ];
 
@@ -105,6 +152,15 @@ function TrendPlaceholder() {
 }
 
 export default function Dashboard({ onNavigate }: DashboardProps) {
+   const [completedGoals, setCompletedGoals] = useState<boolean[]>(
+    DEMO_GOALS.map(() => false)
+  );
+
+  const completedCount = completedGoals.filter(Boolean).length;
+
+  const progress = Math.round(
+    (completedCount / DEMO_GOALS.length) * 100
+  );
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto w-full max-w-[1480px] px-3 py-4 sm:px-5 sm:py-6">
@@ -211,6 +267,244 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
               </button>
             );
           })}
+        </section>
+        
+        <section className="mb-3 rounded-xl border border-[var(--app-line)] bg-[var(--app-surface)] p-4">
+          <div className="mb-3 flex items-center justify-between">
+            <div>
+              <h2 className="text-sm font-semibold text-[var(--app-text)]">
+                Target Belajar Harian
+              </h2>
+              <p className="mt-1 text-xs text-[var(--app-muted)]">
+                Selesaikan target belajarmu hari ini.
+              </p>
+            </div>
+            <Target size={20} className="text-[#78b9bd]" />
+          </div>
+
+          <div className="mb-3 flex items-center justify-between text-xs">
+            <span className="text-[var(--app-muted)]">
+              Progress belajar
+            </span>
+            <span className="font-semibold text-[var(--app-text)]">
+              {progress}%
+            </span>
+          </div>
+
+          <div className="mb-4 h-2 overflow-hidden rounded-full bg-[var(--app-hover)]">
+            <div
+              className="h-full rounded-full bg-[#78b9bd] transition-all"
+              style={{ width: `${progress}%` }}
+            />
+          </div>
+
+          <div className="grid gap-3">
+            {DEMO_GOALS.map((goal, index) => (
+              <label
+                key={goal}
+                className="flex cursor-pointer items-center gap-2 text-xs text-[var(--app-text)]"
+              >
+                <input
+                  type="checkbox"
+                  checked={completedGoals[index]}
+                  onChange={(event) => {
+                    const updated = [...completedGoals];
+                    updated[index] = event.target.checked;
+                    setCompletedGoals(updated);
+                  }}
+                  className="size-4 accent-[#78b9bd]"
+                />
+                <span className={completedGoals[index] ? "line-through opacity-50" : ""}>
+                  {goal}
+                </span>
+              </label>
+            ))}
+          </div>
+
+          <p className="mt-3 text-xs text-[var(--app-muted)]">
+            {completedCount} dari {DEMO_GOALS.length} target selesai.
+          </p>
+        </section>
+        
+        <section className="mb-3 rounded-xl border border-[var(--app-line)] bg-[var(--app-surface)] p-4">
+          <div className="mb-3 flex items-center justify-between">
+            <div>
+              <h2 className="text-sm font-semibold text-[var(--app-text)]">
+                Deadline Terdekat
+              </h2>
+              <p className="mt-1 text-xs text-[var(--app-muted)]">
+                Tugas yang perlu segera diselesaikan.
+              </p>
+            </div>
+            <CalendarClock size={20} className="text-[#78b9bd]" />
+          </div>
+
+          <div className="grid gap-2">
+            {DEMO_TASKS.map((task) => (
+              <div
+                key={task.title}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--app-line)] p-3"
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-[var(--app-text)]">
+                    {task.title}
+                  </p>
+                  <p className="mt-1 text-[10px] text-[var(--app-muted)]">
+                    {task.subject}
+                  </p>
+                  <p className="mt-1 text-[10px] text-[var(--app-muted)]">
+                    Deadline: {task.deadline}
+                  </p>
+                </div>
+
+                <span
+                  className={`rounded-full px-2.5 py-1 text-[10px] font-medium ${
+                    task.priority === "Tinggi"
+                      ? "bg-red-500/10 text-red-500"
+                      : "bg-yellow-500/10 text-yellow-600"
+                  }`}
+                >
+                  {task.priority}
+                </span>
+              </div>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onNavigate("tasks")}
+            className="mt-3 flex w-full items-center justify-between border-t border-[var(--app-line)] pt-3 text-xs font-medium text-[var(--app-text-soft)] hover:text-[var(--app-text-strong)]"
+          >
+            Lihat semua tugas
+            <ArrowRight size={13} />
+          </button>
+        </section>
+
+        <section className="mb-3 rounded-xl border border-[var(--app-line)] bg-[var(--app-surface)] p-4">
+          <div className="mb-3 flex items-center justify-between">
+            <div>
+              <h2 className="text-sm font-semibold text-[var(--app-text)]">
+                Jadwal Kuliah
+              </h2>
+              <p className="mt-1 text-xs text-[var(--app-muted)]">
+                Agenda perkuliahan hari ini.
+              </p>
+            </div>
+            <CalendarDays size={20} className="text-[#78b9bd]" />
+          </div>
+
+          <div className="grid gap-2">
+            {DEMO_SCHEDULE.map((item) => (
+              <div
+                key={item.subject}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--app-line)] p-3"
+              >
+                <div>
+                  <p className="text-xs font-medium text-[var(--app-text)]">
+                    {item.subject}
+                  </p>
+                  <p className="mt-1 text-[10px] text-[var(--app-muted)]">
+                    {item.room}
+                  </p>
+                </div>
+
+                <span className="rounded-full bg-[#78b9bd]/10 px-2.5 py-1 text-[10px] font-medium text-[#78b9bd]">
+                  {item.time}
+                </span>
+              </div>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onNavigate("calendar")}
+            className="mt-3 flex w-full items-center justify-between border-t border-[var(--app-line)] pt-3 text-xs font-medium text-[var(--app-text-soft)] hover:text-[var(--app-text-strong)]"
+          >
+            Buka kalender
+            <ArrowRight size={13} />
+          </button>
+        </section>
+
+        <section className="mb-3 rounded-xl border border-[var(--app-line)] bg-[var(--app-surface)] p-4">
+          <div className="mb-3 flex items-center gap-2">
+            <Sparkles size={20} className="text-[#78b9bd]" />
+            <div>
+              <h2 className="text-sm font-semibold text-[var(--app-text)]">
+                Rekomendasi Brexa
+              </h2>
+              <p className="mt-1 text-xs text-[var(--app-muted)]">
+                Saran aktivitas untuk meningkatkan produktivitasmu.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="rounded-lg border border-[var(--app-line)] bg-[var(--app-hover)] p-3">
+              <p className="text-xs font-semibold text-[var(--app-text)]">
+                Fokus pada tugas Metodologi Penelitian
+              </p>
+              <p className="mt-2 text-xs leading-relaxed text-[var(--app-muted)]">
+                Deadline paling dekat adalah 16 Desember. Coba luangkan 45 menit untuk menyelesaikan bagian pendahuluan.
+              </p>
+            </div>
+
+            <div className="rounded-lg border border-[var(--app-line)] bg-[var(--app-hover)] p-3">
+              <p className="text-xs font-semibold text-[var(--app-text)]">
+                Jangan lupakan belajar AI
+              </p>
+              <p className="mt-2 text-xs leading-relaxed text-[var(--app-muted)]">
+                Sisihkan 1 jam untuk memahami dasar Random Forest.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section className="mb-3 rounded-xl border border-[var(--app-line)] bg-[var(--app-surface)] p-4">
+          <div className="mb-3 flex items-center gap-2">
+            <Flame size={21} className="text-orange-500" />
+            <div>
+              <h2 className="text-sm font-semibold text-[var(--app-text)]">
+                Learning Streak
+              </h2>
+              <p className="mt-1 text-xs text-[var(--app-muted)]">
+                Pertahankan konsistensi belajarmu.
+              </p>
+            </div>
+          </div>
+
+          <div className="mb-4 flex items-center gap-3">
+            <span className="text-3xl font-bold text-[var(--app-text)]">
+              3 Hari
+            </span>
+            <span className="text-xs text-[var(--app-muted)]">
+              Konsisten belajar
+            </span>
+          </div>
+
+          <div className="grid grid-cols-7 gap-2">
+            {["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"].map(
+              (day, index) => (
+                <div key={day} className="flex flex-col items-center gap-2">
+                  <span className="text-[10px] text-[var(--app-muted)]">
+                    {day}
+                  </span>
+                  <div
+                    className={`grid size-8 place-items-center rounded-full ${
+                      index < 3
+                        ? "bg-[#78b9bd] text-white"
+                        : "bg-[var(--app-hover)] text-[var(--app-muted)]"
+                    }`}
+                  >
+                    {index < 3 ? (
+                      <CheckCircle2 size={16} />
+                    ) : (
+                      <span className="text-xs">–</span>
+                    )}
+                  </div>
+                </div>
+              )
+            )}
+          </div>
         </section>
 
         <div className="grid items-start gap-3 min-[1120px]:grid-cols-[minmax(0,1fr)_276px]">
