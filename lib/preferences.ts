@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 
 export type ThemeMode = "system" | "light" | "dark";
+export type AppLanguage = "id" | "en";
 export type RobotSize = "small" | "medium" | "large";
 export type RobotMotion = "lively" | "calm";
 export type ChatTextSize = "small" | "medium" | "large";
@@ -8,6 +9,7 @@ export type ChatWidth = "comfortable" | "wide";
 
 export type AppPreferences = {
   theme: ThemeMode;
+  language: AppLanguage;
   robotEnabled: boolean;
   robotSize: RobotSize;
   robotMotion: RobotMotion;
@@ -18,7 +20,6 @@ export type AppPreferences = {
   chatTextSize: ChatTextSize;
   chatWidth: ChatWidth;
   enterToSend: boolean;
-  showSuggestions: boolean;
   persistDraft: boolean;
   showTimestamps: boolean;
   autoFocusComposer: boolean;
@@ -28,6 +29,7 @@ export type AppPreferences = {
 
 export const DEFAULT_PREFERENCES: AppPreferences = {
   theme: "system",
+  language: "id",
   robotEnabled: true,
   robotSize: "medium",
   robotMotion: "lively",
@@ -38,7 +40,6 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   chatTextSize: "medium",
   chatWidth: "comfortable",
   enterToSend: true,
-  showSuggestions: true,
   persistDraft: false,
   showTimestamps: false,
   autoFocusComposer: false,
@@ -53,6 +54,9 @@ let cached: AppPreferences | null = null;
 
 const isTheme = (value: unknown): value is ThemeMode =>
   value === "system" || value === "light" || value === "dark";
+
+const isAppLanguage = (value: unknown): value is AppLanguage =>
+  value === "id" || value === "en";
 
 const isRobotSize = (value: unknown): value is RobotSize =>
   value === "small" || value === "medium" || value === "large";
@@ -71,6 +75,9 @@ function sanitize(raw: unknown): AppPreferences {
   const data = raw as Record<string, unknown>;
   return {
     theme: isTheme(data.theme) ? data.theme : DEFAULT_PREFERENCES.theme,
+    language: isAppLanguage(data.language)
+      ? data.language
+      : DEFAULT_PREFERENCES.language,
     robotEnabled:
       typeof data.robotEnabled === "boolean"
         ? data.robotEnabled
@@ -107,10 +114,6 @@ function sanitize(raw: unknown): AppPreferences {
       typeof data.enterToSend === "boolean"
         ? data.enterToSend
         : DEFAULT_PREFERENCES.enterToSend,
-    showSuggestions:
-      typeof data.showSuggestions === "boolean"
-        ? data.showSuggestions
-        : DEFAULT_PREFERENCES.showSuggestions,
     persistDraft:
       typeof data.persistDraft === "boolean"
         ? data.persistDraft
@@ -159,6 +162,7 @@ export function applyPreferences(preferences: AppPreferences) {
   root.classList.toggle("dark", dark);
   root.classList.toggle("reduce-motion", preferences.reduceMotion);
   root.dataset.theme = preferences.theme;
+  root.lang = preferences.language;
   root.dataset.highContrast = String(preferences.highContrast);
   root.dataset.underlineLinks = String(preferences.underlineLinks);
   root.style.colorScheme = dark ? "dark" : "light";

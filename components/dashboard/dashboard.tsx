@@ -1,750 +1,1474 @@
 "use client";
 
-import { useState } from "react";
-import Image from "next/image";
+import { useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import {
   ArrowRight,
+  BarChart3,
   Bell,
+  BookOpen,
+  Bot,
   CalendarDays,
+  CheckCircle2,
   CircleHelp,
+  Clock,
   FileText,
+  Flame,
   ListChecks,
   MessageSquare,
   Plug,
+  ShieldCheck,
+  Workflow,
   type LucideIcon,
-  Target,
-  Flame,
-  Sparkles,
-  CheckCircle2,
-  CalendarClock,
 } from "lucide-react";
-import { INTEGRATIONS } from "../../lib/integrations";
+import { useAppPreferences } from "../../lib/preferences";
+import { useTranslate } from "../../lib/i18n";
 
 type DashboardProps = {
   onNavigate: (id: string) => void;
 };
 
-const SUMMARY: {
+type DashboardSectionId =
+  | "overview"
+  | "today"
+  | "streak"
+  | "activity"
+  | "agent"
+  | "recent";
+
+/* ------------------------------------------------------------------ */
+/* Tanggal (aman untuk hydration, tanpa setState di effect)            */
+/* ------------------------------------------------------------------ */
+
+const subscribeNoop = () => () => {};
+
+// Snapshot berupa angka (awal hari ini) supaya nilainya stabil antar render.
+const getTodayStart = (): number | null => {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+};
+
+// Di server tidak ada tanggal, jadi hydration tetap cocok.
+const getServerToday = (): number | null => null;
+
+/* ------------------------------------------------------------------ */
+/* Data statis (struktur UI saja, bukan data akun)                     */
+/* ------------------------------------------------------------------ */
+
+const weekdaysFor = (locale: string) =>
+  Array.from({ length: 7 }, (_, index) =>
+    new Intl.DateTimeFormat(locale, { weekday: "short" }).format(
+      new Date(2025, 0, 6 + index),
+    ),
+  );
+
+const KPI: {
   label: string;
+  value: string;
+  note: string;
+  icon: LucideIcon;
+  destination: string;
+}[] = [
+  {
+    label: "Tugas aktif",
+    value: "—",
+    note: "Penyimpanan tugas belum terhubung",
+    icon: ListChecks,
+    destination: "tasks",
+  },
+  {
+    label: "Deadline 7 hari",
+    value: "—",
+    note: "Menunggu data tugas",
+    icon: Clock,
+    destination: "tasks",
+  },
+  {
+    label: "Dokumen diproses",
+    value: "—",
+    note: "Pemrosesan dokumen belum aktif",
+    icon: FileText,
+    destination: "chat",
+  },
+  {
+    label: "Menunggu persetujuan",
+    value: "—",
+    note: "Agent belum menjalankan tindakan",
+    icon: ShieldCheck,
+    destination: "chat",
+  },
+];
+
+const FEATURE_STATUS: {
+  label: string;
+  detail: string;
   status: string;
-  description: string;
+  icon: LucideIcon;
+}[] = [
+  {
+    label: "Tugas & deadline",
+    detail: "Penyimpanan tugas belum terhubung",
+    status: "Belum terhubung",
+    icon: ListChecks,
+  },
+  {
+    label: "Dokumen",
+    detail: "Pemrosesan dokumen belum aktif",
+    status: "Belum terhubung",
+    icon: FileText,
+  },
+  {
+    label: "Agent & persetujuan",
+    detail: "Backend agent belum terhubung.",
+    status: "Belum terhubung",
+    icon: Workflow,
+  },
+  {
+    label: "Integrasi",
+    detail: "Belum ada layanan yang terhubung.",
+    status: "Belum terhubung",
+    icon: Plug,
+  },
+];
+
+const SHORTCUTS: {
+  label: string;
+  detail: string;
   icon: LucideIcon;
   destination: string;
 }[] = [
   {
     label: "Tugas",
-    status: "Belum ada data",
-    description: "Daftar tugas belum tersimpan",
+    detail: "Kelola daftar tugas",
     icon: ListChecks,
     destination: "tasks",
   },
   {
-    label: "Jadwal",
-    status: "Belum ada agenda",
-    description: "Kalender belum tersambung",
+    label: "Kalender",
+    detail: "Lihat jadwal dan deadline",
     icon: CalendarDays,
     destination: "calendar",
   },
   {
-    label: "Dokumen",
-    status: "Belum tersedia",
-    description: "Pemrosesan belum aktif",
-    icon: FileText,
+    label: "Chat",
+    detail: "Tanya dan rangkum bersama AI",
+    icon: MessageSquare,
     destination: "chat",
   },
   {
     label: "Integrasi",
-    status: "Belum tersambung",
-    description: "Layanan eksternal belum aktif",
+    detail: "Lihat layanan yang direncanakan",
     icon: Plug,
     destination: "integrations",
   },
 ];
 
-const DEMO_GOALS = [
-  "Menyelesaikan tugas kuliah",
-  "Belajar materi AI selama 1 jam",
-  "Membaca buku 20 halaman",
+const PRIORITY_ROWS: { label: string; note: string }[] = [
+  { label: "Tinggi", note: "Deadline dekat atau tugas penting" },
+  { label: "Sedang", note: "Perlu selesai minggu ini" },
+  { label: "Rendah", note: "Bisa dijadwalkan nanti" },
 ];
 
-const DEMO_TASKS = [
-  {
-    title: "Tugas Metodologi Penelitian",
-    subject: "Metodologi Penelitian",
-    deadline: "16 Desember",
-    priority: "Tinggi",
-  },
-  {
-    title: "Laporan Machine Learning",
-    subject: "Machine Learning",
-    deadline: "18 Desember",
-    priority: "Sedang",
-  },
-  {
-    title: "Tugas Keamanan Jaringan",
-    subject: "Keamanan Jaringan",
-    deadline: "20 Desember",
-    priority: "Sedang",
-  },
+const TASK_STATUS_ROWS: { label: string; note: string }[] = [
+  { label: "Belum mulai", note: "Belum ada progres" },
+  { label: "Dikerjakan", note: "Sedang berjalan" },
+  { label: "Selesai", note: "Sudah ditandai selesai" },
 ];
 
-const DEMO_SCHEDULE = [
+const TASK_SOURCES: { label: string; detail: string; icon: LucideIcon }[] = [
   {
-    subject: "Machine Learning",
-    time: "08.00 – 10.00",
-    room: "Ruang D19",
+    label: "Input manual",
+    detail: "Tulis tugas dan deadline setelah penyimpanan tersedia.",
+    icon: ListChecks,
   },
   {
-    subject: "Keamanan Jaringan",
-    time: "10.15 – 12.15",
-    room: "Ruang D19",
+    label: "Dari dokumen",
+    detail: "Minta AI membaca PDF tugas dan mengambil deadline.",
+    icon: FileText,
+  },
+  {
+    label: "Dari kalender",
+    detail: "Jadwal kuliah dan agenda tersinkron setelah integrasi aktif.",
+    icon: CalendarDays,
   },
 ];
 
-function RadarPlaceholder() {
+const AGENT_STEPS: { label: string; description: string }[] = [
+  { label: "Pahami", description: "Baca instruksi" },
+  { label: "Analisis", description: "Cek konteks" },
+  { label: "Rencanakan", description: "Susun langkah" },
+  { label: "Eksekusi", description: "Jalankan tools" },
+  { label: "Verifikasi", description: "Periksa hasil" },
+  { label: "Laporkan", description: "Tampilkan ke kamu" },
+];
+
+const AGENT_STATUS: {
+  label: string;
+  detail: string;
+  status: string;
+  icon: LucideIcon;
+}[] = [
+  {
+    label: "Backend agent",
+    detail: "FastAPI dan LangGraph untuk merencanakan serta menjalankan tool.",
+    status: "Belum berjalan",
+    icon: Bot,
+  },
+  {
+    label: "Gateway 9Router",
+    detail: "Alamat gateway dan koneksi ke penyedia model.",
+    status: "Belum terhubung",
+    icon: Workflow,
+  },
+  {
+    label: "Tool eksternal",
+    detail: "Akses ke kalender, email, dan layanan lain.",
+    status: "Belum tersedia",
+    icon: Plug,
+  },
+];
+
+const APPROVAL_ACTIONS: { label: string; detail: string }[] = [
+  {
+    label: "Ubah atau hapus data",
+    detail: "Tugas, catatan, dan pengaturan pengguna.",
+  },
+  {
+    label: "Kirim pesan",
+    detail: "Email dan WhatsApp atas namamu.",
+  },
+  {
+    label: "Buat event eksternal",
+    detail: "Acara di kalender atau layanan lain.",
+  },
+];
+
+const AGENT_CAPABILITIES: {
+  label: string;
+  detail: string;
+  icon: LucideIcon;
+}[] = [
+  {
+    label: "Rangkum dokumen tugas",
+    detail: "Kirim PDF lewat chat untuk dirangkum.",
+    icon: FileText,
+  },
+  {
+    label: "Cari deadline dari PDF",
+    detail: "Minta agent membaca tanggal penting.",
+    icon: Clock,
+  },
+  {
+    label: "Susun rencana belajar minggu ini",
+    detail: "Minta rencana dari daftar tugas.",
+    icon: CalendarDays,
+  },
+];
+
+const ACTIVITY_SUMMARY: { label: string; note: string }[] = [
+  { label: "Tugas selesai", note: "Menunggu data tugas" },
+  { label: "Sesi belajar", note: "Belum ada sesi tercatat" },
+  { label: "Jam belajar", note: "Belum ada durasi tercatat" },
+  { label: "Hari aktif", note: "Belum ada hari aktif" },
+];
+
+const ACTIVITY_TYPES: { label: string; note: string }[] = [
+  { label: "Tugas", note: "Tugas yang diselesaikan" },
+  { label: "Dokumen", note: "Dokumen yang diproses" },
+  { label: "Percakapan", note: "Sesi chat dengan agent" },
+];
+
+const HISTORY_NOTES: string[] = [
+  "Riwayat chat, dokumen, dan eksekusi agent akan muncul di sini.",
+  "Pesan belum disimpan. Riwayat hanya ada selama halaman terbuka.",
+  "Penyimpanan akun belum terhubung.",
+];
+
+const RECENT_CATEGORIES: {
+  label: string;
+  detail: string;
+  action: string;
+  icon: LucideIcon;
+  destination: string;
+  section?: DashboardSectionId;
+}[] = [
+  {
+    label: "Chat",
+    detail: "Riwayat percakapan belum disimpan.",
+    action: "Buka chat",
+    icon: MessageSquare,
+    destination: "chat",
+  },
+  {
+    label: "Dokumen",
+    detail: "Belum ada unggahan karena pemrosesan dokumen belum tersedia.",
+    action: "Unggah lewat chat",
+    icon: FileText,
+    destination: "chat",
+  },
+  {
+    label: "Eksekusi agent",
+    detail: "Agent belum pernah menjalankan tindakan.",
+    action: "Lihat alur agent",
+    icon: Workflow,
+    destination: "chat",
+    section: "agent",
+  },
+  {
+    label: "Integrasi",
+    detail: "Belum ada layanan yang terhubung.",
+    action: "Lihat integrasi",
+    icon: Plug,
+    destination: "integrations",
+  },
+];
+
+const SECTION_META: Record<
+  DashboardSectionId,
+  {
+    title: string;
+    description: string;
+    action?: { label: string; destination: string };
+  }
+> = {
+  overview: {
+    title: "Ringkasan akademik",
+    description: "Status fitur dan ketersediaan data akun",
+  },
+  today: {
+    title: "Tugas hari ini",
+    description: "Prioritas dan deadline terdekat",
+    action: { label: "Lihat semua tugas", destination: "tasks" },
+  },
+  streak: {
+    title: "Streak belajar",
+    description: "Hari berturut-turut kamu menyelesaikan tugas",
+  },
+  activity: {
+    title: "Aktivitas belajar",
+    description: "Tugas selesai per hari, 7 hari terakhir",
+  },
+  agent: {
+    title: "Alur agent",
+    description: "Status agent dan alur kerja",
+    action: { label: "Tanya BrekVerse AI", destination: "chat" },
+  },
+  recent: {
+    title: "Aktivitas terbaru",
+    description: "Perubahan dan pekerjaan terakhir",
+    action: { label: "Mulai dari chat", destination: "chat" },
+  },
+};
+
+// Menu ini khusus bagian dashboard. Tujuan yang sudah ada di sidebar utama
+// (Tugas, Kalender, Integrasi, Chat) tidak diduplikasi di sini.
+const DASHBOARD_SECTIONS: {
+  id: DashboardSectionId;
+  label: string;
+  icon: LucideIcon;
+}[] = [
+  { id: "overview", label: "Ringkasan", icon: CircleHelp },
+  { id: "today", label: "Tugas hari ini", icon: ListChecks },
+  { id: "streak", label: "Streak belajar", icon: Flame },
+  { id: "activity", label: "Aktivitas belajar", icon: BarChart3 },
+  { id: "agent", label: "Alur agent", icon: Workflow },
+  { id: "recent", label: "Aktivitas terbaru", icon: Bell },
+];
+
+/* ------------------------------------------------------------------ */
+/* Komponen kecil (presentasi saja)                                    */
+/* ------------------------------------------------------------------ */
+
+const FOCUS =
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-ring)]";
+
+function Panel({
+  title,
+  description,
+  icon: Icon,
+  badge,
+  action,
+  onNavigate,
+  className = "",
+  children,
+}: {
+  title: string;
+  description: string;
+  icon: LucideIcon;
+  badge?: string;
+  action?: { label: string; destination: string };
+  onNavigate: (id: string) => void;
+  className?: string;
+  children: ReactNode;
+}) {
+  const t = useTranslate();
   return (
-    <svg
-      viewBox="0 0 360 260"
-      className="h-full w-full"
-      role="img"
-      aria-label="Grafik cakupan belajar menunggu data"
+    <section
+      className={`flex min-w-0 flex-col rounded-xl border border-[var(--app-line)] bg-[var(--app-surface)] ${className}`}
     >
-      <g fill="none" stroke="var(--app-line-strong)" strokeWidth="1">
-        <path d="m180 43 90 52v70l-90 52-90-52V95z" />
-        <path d="m180 69 67 39v52l-67 39-67-39v-52z" />
-        <path d="m180 95 45 26v26l-45 26-45-26v-26z" />
-        <path d="M180 43v174M90 95l180 105M270 95 90 200" />
-      </g>
-      <g
-        fill="var(--app-muted)"
-        fontFamily="sans-serif"
-        fontSize="10"
-        textAnchor="middle"
-      >
-        <text x="180" y="27">Tugas</text>
-        <text x="285" y="91">Jadwal</text>
-        <text x="285" y="178">Catatan</text>
-        <text x="180" y="235">Fokus</text>
-        <text x="74" y="178">Dokumen</text>
-        <text x="74" y="91">Chat</text>
-      </g>
-    </svg>
+      <div className="flex items-start justify-between gap-3 px-4 pt-4">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="m-0 text-[13px] font-semibold text-[var(--app-text)]">
+              {t(title)}
+            </h2>
+            {badge ? <StatusBadge label={badge} /> : null}
+          </div>
+          <p className="mb-0 mt-1 text-[11.5px] text-[var(--app-muted)]">
+            {t(description)}
+          </p>
+        </div>
+        <Icon
+          size={16}
+          strokeWidth={1.8}
+          className="mt-0.5 shrink-0 text-[#78b9bd]"
+          aria-hidden="true"
+        />
+      </div>
+      <div className="flex-1 p-4">{children}</div>
+      {action ? (
+        <button
+          type="button"
+          onClick={() => onNavigate(action.destination)}
+          className={`flex min-h-10 w-full items-center justify-between rounded-b-xl border-t border-[var(--app-line)] px-4 text-left text-[11.5px] font-medium text-[var(--app-text-soft)] transition-colors hover:bg-[var(--app-hover)] hover:text-[var(--app-text-strong)] ${FOCUS}`}
+        >
+          {t(action.label)}
+          <ArrowRight size={13} aria-hidden="true" />
+        </button>
+      ) : null}
+    </section>
   );
 }
 
-function TrendPlaceholder() {
+function StatusBadge({ label }: { label: string }) {
+  const t = useTranslate();
   return (
-    <svg
-      viewBox="0 0 520 230"
-      className="h-full w-full"
-      role="img"
-      aria-label="Grafik aktivitas belajar menunggu data"
-    >
-      <g fill="none" stroke="var(--app-line)" strokeWidth="1">
-        <path d="M38 25h458M38 70h458M38 115h458M38 160h458M38 205h458" />
-        <path d="M38 25v180M152 25v180M267 25v180M381 25v180M496 25v180" />
-      </g>
-      <path d="M38 205h458" fill="none" stroke="var(--app-line-strong)" />
-      <path d="M38 25v180" fill="none" stroke="var(--app-line-strong)" />
-    </svg>
+    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--app-line)] bg-[var(--app-hover)] px-2 py-0.5 text-[10px] leading-[1.6] text-[var(--app-muted)]">
+      <span
+        className="size-1.5 rounded-full bg-current opacity-60"
+        aria-hidden="true"
+      />
+      {t(label)}
+    </span>
   );
 }
+
+function StatTile({
+  label,
+  note,
+  icon: Icon,
+  value = "—",
+}: {
+  label: string;
+  note: string;
+  icon: LucideIcon;
+  value?: string;
+}) {
+  const t = useTranslate();
+  return (
+    <div className="flex min-w-0 flex-col rounded-xl border border-[var(--app-line)] bg-[var(--app-surface)] p-4">
+      <span className="flex items-center justify-between gap-2">
+        <span className="text-[11.5px] text-[var(--app-muted)]">
+          {t(label)}
+        </span>
+        <Icon
+          size={15}
+          strokeWidth={1.8}
+          className="text-[#78b9bd]"
+          aria-hidden="true"
+        />
+      </span>
+      <span className="mt-2 text-[24px] font-semibold leading-none tracking-[-0.03em] text-[var(--app-text-strong)]">
+        {value}
+      </span>
+      <span className="mt-1.5 text-[11px] leading-[1.5] text-[var(--app-muted)]">
+        {t(note)}
+      </span>
+    </div>
+  );
+}
+
+function InfoRow({
+  title,
+  detail,
+  status,
+  icon: Icon,
+}: {
+  title: string;
+  detail: string;
+  status?: string;
+  icon: LucideIcon;
+}) {
+  const t = useTranslate();
+  return (
+    <li className="flex items-start gap-3 rounded-lg border border-[var(--app-line)] px-3 py-2.5">
+      <span className="grid size-7 shrink-0 place-items-center rounded-[8px] bg-[var(--app-hover)] text-[var(--app-text-soft)]">
+        <Icon size={14} strokeWidth={1.8} aria-hidden="true" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[12.5px] font-medium text-[var(--app-text)]">
+          {t(title)}
+        </span>
+        <span className="mt-0.5 block text-[11px] leading-[1.5] text-[var(--app-muted)]">
+          {t(detail)}
+        </span>
+      </span>
+      {status ? (
+        <span className="mt-0.5 hidden shrink-0 sm:block">
+          <StatusBadge label={status} />
+        </span>
+      ) : null}
+    </li>
+  );
+}
+
+function MetricList({ rows }: { rows: { label: string; note: string }[] }) {
+  const t = useTranslate();
+  return (
+    <ul className="m-0 flex list-none flex-col divide-y divide-[var(--app-line)] p-0">
+      {rows.map((row) => (
+        <li
+          key={row.label}
+          className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
+        >
+          <span className="min-w-0">
+            <span className="block text-[12px] text-[var(--app-text)]">
+              {t(row.label)}
+            </span>
+            <span className="mt-0.5 block text-[10.5px] text-[var(--app-muted)]">
+              {t(row.note)}
+            </span>
+          </span>
+          <span className="shrink-0 text-[13px] text-[var(--app-text-soft)] tabular-nums">
+            —
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function QuickLink({
+  label,
+  detail,
+  icon: Icon,
+  onClick,
+}: {
+  label: string;
+  detail: string;
+  icon: LucideIcon;
+  onClick: () => void;
+}) {
+  const t = useTranslate();
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`group flex w-full items-center gap-3 rounded-lg border border-[var(--app-line)] px-3 py-2.5 text-left transition-colors hover:border-[var(--app-line-strong)] hover:bg-[var(--app-hover)] ${FOCUS}`}
+    >
+      <span className="grid size-8 shrink-0 place-items-center rounded-[9px] bg-[var(--app-hover)] text-[var(--app-text-soft)]">
+        <Icon size={15} strokeWidth={1.8} aria-hidden="true" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[12.5px] font-medium text-[var(--app-text)]">
+          {t(label)}
+        </span>
+        <span className="mt-0.5 block text-[11px] leading-[1.5] text-[var(--app-muted)]">
+          {t(detail)}
+        </span>
+      </span>
+      <ArrowRight
+        size={13}
+        aria-hidden="true"
+        className="shrink-0 text-[var(--app-muted)] transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none motion-reduce:group-hover:translate-x-0"
+      />
+    </button>
+  );
+}
+
+function EmptyState({
+  title,
+  description,
+  minHeight = "min-h-[120px]",
+}: {
+  title: string;
+  description: string;
+  minHeight?: string;
+}) {
+  const t = useTranslate();
+  return (
+    <div
+      className={`grid place-items-center rounded-lg border border-dashed border-[var(--app-line)] px-4 py-5 text-center ${minHeight}`}
+    >
+      <div className="max-w-[320px]">
+        <p className="m-0 text-[12px] font-medium text-[var(--app-text-soft)]">
+          {t(title)}
+        </p>
+        <p className="mb-0 mt-1 text-[11px] leading-relaxed text-[var(--app-muted)]">
+          {t(description)}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Riwayat streak 4 minggu (belum ada hari yang tercatat)              */
+/* ------------------------------------------------------------------ */
+
+function StreakGrid({ locale }: { locale: string }) {
+  const weekdays = weekdaysFor(locale);
+  const cells = Array.from({ length: 28 }, (_, index) => index);
+
+  return (
+    <div aria-hidden="true">
+      <div className="grid grid-cols-7 gap-1.5">
+        {weekdays.map((day) => (
+          <span
+            key={day}
+            className="text-center text-[10px] text-[var(--app-muted)]"
+          >
+            {day}
+          </span>
+        ))}
+      </div>
+      <div className="mt-1.5 grid grid-cols-7 gap-1.5">
+        {cells.map((cell) => {
+          const isToday = cell === cells.length - 1;
+          return (
+            <span
+              key={cell}
+              className={`size-8 justify-self-center rounded-full border border-dashed ${
+                isToday
+                  ? "border-[#78b9bd]"
+                  : "border-[var(--app-line-strong)]"
+              }`}
+            />
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Dashboard                                                           */
+/* ------------------------------------------------------------------ */
 
 export default function Dashboard({ onNavigate }: DashboardProps) {
-   const [completedGoals, setCompletedGoals] = useState<boolean[]>(
-    DEMO_GOALS.map(() => false)
+  const preferences = useAppPreferences();
+  const t = useTranslate();
+  const locale = preferences.language === "en" ? "en-US" : "id-ID";
+  const weekdays = weekdaysFor(locale);
+  const todayStart = useSyncExternalStore(
+    subscribeNoop,
+    getTodayStart,
+    getServerToday,
   );
+  const now = todayStart === null ? null : new Date(todayStart);
 
-  const completedCount = completedGoals.filter(Boolean).length;
+  const dateLabel = now
+    ? new Intl.DateTimeFormat(locale, {
+        weekday: "short",
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      }).format(now)
+    : "";
 
-  const progress = Math.round(
-    (completedCount / DEMO_GOALS.length) * 100
-  );
+  const [activeSection, setActiveSection] =
+    useState<DashboardSectionId>("overview");
+  const pageRef = useRef<HTMLDivElement>(null);
+
+  // Satu bagian tampil pada satu waktu, jadi tidak perlu menggulir halaman
+  // panjang berisi semua panel sekaligus.
+  const selectSection = (id: DashboardSectionId) => {
+    setActiveSection(id);
+    pageRef.current?.scrollTo({ top: 0, behavior: "auto" });
+  };
+
+  const meta = SECTION_META[activeSection];
+  const todayIndex = now ? (now.getDay() + 6) % 7 : -1;
+
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto w-full max-w-[1480px] px-3 py-4 sm:px-5 sm:py-6">
+    <div className="min-h-0 flex-1 overflow-y-auto" ref={pageRef}>
+      <div className="mx-auto w-full max-w-[1180px] px-3 py-4 sm:px-5 sm:py-6">
+        {/* Header: judul mengikuti bagian yang sedang dibuka */}
         <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
           <div>
-            <p className="mb-1.5 text-[10.5px] font-medium tracking-[0.09em] text-[var(--app-muted)] uppercase">
-              BrekVerse AI · ruang kerja akademik
+            <p className="mb-1.5 mt-0 text-[11px] font-medium text-[var(--app-muted)]">
+              {t("BrekVerse AI · ruang kerja akademik")}
             </p>
             <h1 className="m-0 text-[24px] font-semibold tracking-[-0.025em] text-[var(--app-text-strong)] sm:text-[28px]">
-              Ringkasan akademik
+              {t(meta.title)}
             </h1>
-            <p className="mb-0 mt-1.5 text-[12px] text-[var(--app-muted)]">
-              Pantau tugas, jadwal, dan aktivitas belajar dari satu tempat.
+            <p className="mb-0 mt-1.5 text-[12.5px] text-[var(--app-muted)]">
+              {t(meta.description)}
+              {dateLabel ? ` · ${dateLabel}` : ""}
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            <span className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[var(--app-line)] px-2.5 text-[10.5px] text-[var(--app-muted)]">
+          <div className="flex flex-wrap items-center gap-2">
+            {meta.action ? (
+              <button
+                type="button"
+                onClick={() => onNavigate(meta.action!.destination)}
+                className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[var(--app-line-strong)] px-2.5 text-[11px] font-medium text-[var(--app-text-soft)] transition-colors hover:bg-[var(--app-hover)] hover:text-[var(--app-text-strong)] ${FOCUS}`}
+              >
+                {t(meta.action.label)}
+                <ArrowRight size={12} aria-hidden="true" />
+              </button>
+            ) : null}
+            <span className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[var(--app-line)] px-2.5 text-[11px] text-[var(--app-muted)]">
               <CircleHelp size={13} aria-hidden="true" />
-              Pratinjau
+              {t("Pratinjau")}
             </span>
-            <button
-              type="button"
-              onClick={() => onNavigate("chat")}
-              className="inline-flex min-h-9 items-center gap-2 rounded-lg bg-[var(--app-contrast)] px-3 text-[11px] font-medium text-[var(--app-contrast-text)] transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-ring)]"
-            >
-              <MessageSquare size={14} aria-hidden="true" />
-              Buka chat
-            </button>
           </div>
         </header>
 
-        <div className="grid items-start gap-3 lg:grid-cols-[190px_minmax(0,1fr)]">
+        <div className="flex min-w-0 flex-col gap-4 lg:flex-row lg:items-start lg:gap-6">
           <aside
-            aria-label="Navigasi dashboard"
-            className="rounded-xl border border-[var(--app-line)] bg-[var(--app-surface)] p-3 lg:sticky lg:top-4"
+            aria-label={t("Menu dashboard")}
+            className="min-w-0 rounded-xl border border-[var(--app-line)] bg-[var(--app-surface)] p-2 lg:sticky lg:top-4 lg:w-[208px] lg:shrink-0"
           >
-            <p className="mb-2 px-2 text-[9px] font-semibold tracking-[0.08em] text-[var(--app-muted)] uppercase">
-              Menu dashboard
+            <p className="mb-2 hidden px-2 text-[10px] font-semibold tracking-[0.06em] text-[var(--app-muted)] uppercase lg:block">
+              {t("Menu dashboard")}
             </p>
-            <nav className="grid grid-cols-2 gap-1 lg:grid-cols-1">
-              {[
-                { label: "Ringkasan", destination: "dashboard", icon: CircleHelp },
-                { label: "Tugas", destination: "tasks", icon: ListChecks },
-                { label: "Kalender", destination: "calendar", icon: CalendarDays },
-                { label: "Integrasi", destination: "integrations", icon: Plug },
-                { label: "Buka chat", destination: "chat", icon: MessageSquare },
-              ].map((item) => {
-                const Icon = item.icon;
-                const active = item.destination === "dashboard";
-
-                return (
-                  <button
-                    key={item.destination}
-                    type="button"
-                    aria-current={active ? "page" : undefined}
-                    onClick={() => onNavigate(item.destination)}
-                    className={`flex min-h-9 items-center gap-2 rounded-lg px-2.5 text-left text-[10.5px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-ring)] ${
-                      active
-                        ? "bg-[var(--app-hover)] text-[var(--app-text-strong)]"
-                        : "text-[var(--app-text-soft)] hover:bg-[var(--app-hover)] hover:text-[var(--app-text)]"
-                    }`}
-                  >
-                    <Icon size={14} aria-hidden="true" />
-                    {item.label}
-                  </button>
-                );
-              })}
-            </nav>
-          </aside>
-
-          <main className="min-w-0">
-        <section
-          aria-label="Status fitur"
-          className="mb-3 grid gap-2 sm:grid-cols-2 min-[1100px]:grid-cols-4"
-        >
-          {SUMMARY.map((item) => {
-            const Icon = item.icon;
-            return (
-              <button
-                key={item.label}
-                type="button"
-                onClick={() => onNavigate(item.destination)}
-                className="group flex min-h-[78px] min-w-0 items-center gap-3 rounded-xl border border-[var(--app-line)] bg-[var(--app-surface)] px-3 py-3 text-left transition-colors hover:border-[var(--app-line-strong)] hover:bg-[var(--app-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-ring)]"
-              >
-                <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-[var(--app-line)] bg-[var(--app-hover)] text-[#78b9bd]">
-                  <Icon size={16} strokeWidth={1.8} aria-hidden="true" />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[10px] text-[var(--app-muted)]">
-                    {item.label}
-                  </span>
-                  <span className="mt-1 block truncate text-[11.5px] font-medium text-[var(--app-text)]">
-                    {item.status}
-                  </span>
-                  <span className="mt-0.5 block truncate text-[10px] text-[var(--app-muted)]">
-                    {item.description}
-                  </span>
-                </span>
-                <ArrowRight
-                  size={13}
-                  className="shrink-0 text-[var(--app-muted)] opacity-0 transition-opacity group-hover:opacity-100"
-                  aria-hidden="true"
-                />
-              </button>
-            );
-          })}
-        </section>
-        
-        <section className="mb-3 rounded-xl border border-[var(--app-line)] bg-[var(--app-surface)] p-4">
-          <div className="mb-3 flex items-center justify-between">
-            <div>
-              <h2 className="text-sm font-semibold text-[var(--app-text)]">
-                Target Belajar Harian
-              </h2>
-              <p className="mt-1 text-xs text-[var(--app-muted)]">
-                Selesaikan target belajarmu hari ini.
-              </p>
-            </div>
-            <Target size={20} className="text-[#78b9bd]" />
-          </div>
-
-          <div className="mb-3 flex items-center justify-between text-xs">
-            <span className="text-[var(--app-muted)]">
-              Progress belajar
-            </span>
-            <span className="font-semibold text-[var(--app-text)]">
-              {progress}%
-            </span>
-          </div>
-
-          <div className="mb-4 h-2 overflow-hidden rounded-full bg-[var(--app-hover)]">
-            <div
-              className="h-full rounded-full bg-[#78b9bd] transition-all"
-              style={{ width: `${progress}%` }}
-            />
-          </div>
-
-          <div className="grid gap-3">
-            {DEMO_GOALS.map((goal, index) => (
-              <label
-                key={goal}
-                className="flex cursor-pointer items-center gap-2 text-xs text-[var(--app-text)]"
-              >
-                <input
-                  type="checkbox"
-                  checked={completedGoals[index]}
-                  onChange={(event) => {
-                    const updated = [...completedGoals];
-                    updated[index] = event.target.checked;
-                    setCompletedGoals(updated);
-                  }}
-                  className="size-4 accent-[#78b9bd]"
-                />
-                <span className={completedGoals[index] ? "line-through opacity-50" : ""}>
-                  {goal}
-                </span>
-              </label>
-            ))}
-          </div>
-
-          <p className="mt-3 text-xs text-[var(--app-muted)]">
-            {completedCount} dari {DEMO_GOALS.length} target selesai.
-          </p>
-        </section>
-        
-        <section className="mb-3 rounded-xl border border-[var(--app-line)] bg-[var(--app-surface)] p-4">
-          <div className="mb-3 flex items-center justify-between">
-            <div>
-              <h2 className="text-sm font-semibold text-[var(--app-text)]">
-                Deadline Terdekat
-              </h2>
-              <p className="mt-1 text-xs text-[var(--app-muted)]">
-                Tugas yang perlu segera diselesaikan.
-              </p>
-            </div>
-            <CalendarClock size={20} className="text-[#78b9bd]" />
-          </div>
-
-          <div className="grid gap-2">
-            {DEMO_TASKS.map((task) => (
-              <div
-                key={task.title}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--app-line)] p-3"
-              >
-                <div className="min-w-0">
-                  <p className="text-xs font-medium text-[var(--app-text)]">
-                    {task.title}
-                  </p>
-                  <p className="mt-1 text-[10px] text-[var(--app-muted)]">
-                    {task.subject}
-                  </p>
-                  <p className="mt-1 text-[10px] text-[var(--app-muted)]">
-                    Deadline: {task.deadline}
-                  </p>
-                </div>
-
-                <span
-                  className={`rounded-full px-2.5 py-1 text-[10px] font-medium ${
-                    task.priority === "Tinggi"
-                      ? "bg-red-500/10 text-red-500"
-                      : "bg-yellow-500/10 text-yellow-600"
-                  }`}
-                >
-                  {task.priority}
-                </span>
-              </div>
-            ))}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => onNavigate("tasks")}
-            className="mt-3 flex w-full items-center justify-between border-t border-[var(--app-line)] pt-3 text-xs font-medium text-[var(--app-text-soft)] hover:text-[var(--app-text-strong)]"
-          >
-            Lihat semua tugas
-            <ArrowRight size={13} />
-          </button>
-        </section>
-
-        <section className="mb-3 rounded-xl border border-[var(--app-line)] bg-[var(--app-surface)] p-4">
-          <div className="mb-3 flex items-center justify-between">
-            <div>
-              <h2 className="text-sm font-semibold text-[var(--app-text)]">
-                Jadwal Kuliah
-              </h2>
-              <p className="mt-1 text-xs text-[var(--app-muted)]">
-                Agenda perkuliahan hari ini.
-              </p>
-            </div>
-            <CalendarDays size={20} className="text-[#78b9bd]" />
-          </div>
-
-          <div className="grid gap-2">
-            {DEMO_SCHEDULE.map((item) => (
-              <div
-                key={item.subject}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--app-line)] p-3"
-              >
-                <div>
-                  <p className="text-xs font-medium text-[var(--app-text)]">
-                    {item.subject}
-                  </p>
-                  <p className="mt-1 text-[10px] text-[var(--app-muted)]">
-                    {item.room}
-                  </p>
-                </div>
-
-                <span className="rounded-full bg-[#78b9bd]/10 px-2.5 py-1 text-[10px] font-medium text-[#78b9bd]">
-                  {item.time}
-                </span>
-              </div>
-            ))}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => onNavigate("calendar")}
-            className="mt-3 flex w-full items-center justify-between border-t border-[var(--app-line)] pt-3 text-xs font-medium text-[var(--app-text-soft)] hover:text-[var(--app-text-strong)]"
-          >
-            Buka kalender
-            <ArrowRight size={13} />
-          </button>
-        </section>
-
-        <section className="mb-3 rounded-xl border border-[var(--app-line)] bg-[var(--app-surface)] p-4">
-          <div className="mb-3 flex items-center gap-2">
-            <Sparkles size={20} className="text-[#78b9bd]" />
-            <div>
-              <h2 className="text-sm font-semibold text-[var(--app-text)]">
-                Rekomendasi Brexa
-              </h2>
-              <p className="mt-1 text-xs text-[var(--app-muted)]">
-                Saran aktivitas untuk meningkatkan produktivitasmu.
-              </p>
-            </div>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="rounded-lg border border-[var(--app-line)] bg-[var(--app-hover)] p-3">
-              <p className="text-xs font-semibold text-[var(--app-text)]">
-                Fokus pada tugas Metodologi Penelitian
-              </p>
-              <p className="mt-2 text-xs leading-relaxed text-[var(--app-muted)]">
-                Deadline paling dekat adalah 16 Desember. Coba luangkan 45 menit untuk menyelesaikan bagian pendahuluan.
-              </p>
-            </div>
-
-            <div className="rounded-lg border border-[var(--app-line)] bg-[var(--app-hover)] p-3">
-              <p className="text-xs font-semibold text-[var(--app-text)]">
-                Jangan lupakan belajar AI
-              </p>
-              <p className="mt-2 text-xs leading-relaxed text-[var(--app-muted)]">
-                Sisihkan 1 jam untuk memahami dasar Random Forest.
-              </p>
-            </div>
-          </div>
-        </section>
-
-        <section className="mb-3 rounded-xl border border-[var(--app-line)] bg-[var(--app-surface)] p-4">
-          <div className="mb-3 flex items-center gap-2">
-            <Flame size={21} className="text-orange-500" />
-            <div>
-              <h2 className="text-sm font-semibold text-[var(--app-text)]">
-                Learning Streak
-              </h2>
-              <p className="mt-1 text-xs text-[var(--app-muted)]">
-                Pertahankan konsistensi belajarmu.
-              </p>
-            </div>
-          </div>
-
-          <div className="mb-4 flex items-center gap-3">
-            <span className="text-3xl font-bold text-[var(--app-text)]">
-              3 Hari
-            </span>
-            <span className="text-xs text-[var(--app-muted)]">
-              Konsisten belajar
-            </span>
-          </div>
-
-          <div className="grid grid-cols-7 gap-2">
-            {["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"].map(
-              (day, index) => (
-                <div key={day} className="flex flex-col items-center gap-2">
-                  <span className="text-[10px] text-[var(--app-muted)]">
-                    {day}
-                  </span>
-                  <div
-                    className={`grid size-8 place-items-center rounded-full ${
-                      index < 3
-                        ? "bg-[#78b9bd] text-white"
-                        : "bg-[var(--app-hover)] text-[var(--app-muted)]"
-                    }`}
-                  >
-                    {index < 3 ? (
-                      <CheckCircle2 size={16} />
-                    ) : (
-                      <span className="text-xs">–</span>
-                    )}
-                  </div>
-                </div>
-              )
-            )}
-          </div>
-        </section>
-
-        <div className="grid items-start gap-3 min-[1120px]:grid-cols-[minmax(0,1fr)_276px]">
-          <div className="grid min-w-0 gap-3 min-[760px]:grid-cols-2">
-            <section className="min-w-0 rounded-xl border border-[var(--app-line)] bg-[var(--app-surface)] p-3.5 sm:p-4">
-              <div className="mb-2 flex items-start justify-between gap-2">
-                <div>
-                  <h2 className="m-0 text-[12px] font-semibold text-[var(--app-text)]">
-                    Cakupan belajar
-                  </h2>
-                  <p className="mb-0 mt-1 text-[10px] text-[var(--app-muted)]">
-                    Gambaran aktivitas akademik
-                  </p>
-                </div>
-                <span className="rounded-full border border-[var(--app-line)] px-2 py-1 text-[9px] text-[var(--app-muted)]">
-                  Menunggu data
-                </span>
-              </div>
-              <div className="relative mx-auto h-[220px] max-w-[360px]">
-                <RadarPlaceholder />
-                <span className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[var(--app-line-strong)] bg-[var(--app-surface)] px-2.5 py-1 text-[9px] text-[var(--app-muted)]">
-                  Belum ada data
-                </span>
-              </div>
-              <div className="flex flex-wrap justify-center gap-x-4 gap-y-1 border-t border-[var(--app-line)] pt-2 text-[9.5px] text-[var(--app-muted)]">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="size-1.5 rounded-full bg-[#78b9bd]" />
-                  Tugas
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="size-1.5 rounded-full bg-[var(--app-line-strong)]" />
-                  Jadwal
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="size-1.5 rounded-full bg-[var(--app-muted)]" />
-                  Catatan
-                </span>
-              </div>
-            </section>
-
-            <section className="min-w-0 rounded-xl border border-[var(--app-line)] bg-[var(--app-surface)] p-3.5 sm:p-4">
-              <div className="mb-2 flex items-start justify-between gap-2">
-                <div>
-                  <h2 className="m-0 text-[12px] font-semibold text-[var(--app-text)]">
-                    Aktivitas dari waktu ke waktu
-                  </h2>
-                  <p className="mb-0 mt-1 text-[10px] text-[var(--app-muted)]">
-                    Ringkasan aktivitas belajar
-                  </p>
-                </div>
-                <span className="rounded-full border border-[var(--app-line)] px-2 py-1 text-[9px] text-[var(--app-muted)]">
-                  Belum tersedia
-                </span>
-              </div>
-              <div className="relative mt-3 h-[205px]">
-                <TrendPlaceholder />
-                <div className="absolute inset-0 grid place-items-center">
-                  <p className="rounded-lg border border-[var(--app-line)] bg-[var(--app-surface)]/95 px-3 py-2 text-center text-[10px] text-[var(--app-muted)]">
-                    Grafik akan terisi setelah aktivitas tersimpan
-                  </p>
-                </div>
-              </div>
-              <div className="flex justify-between border-t border-[var(--app-line)] pt-2 text-[9px] text-[var(--app-muted)]">
-                <span>Aktivitas</span>
-                <span>Waktu</span>
-              </div>
-            </section>
-
-            <section className="min-w-0 rounded-xl border border-[var(--app-line)] bg-[var(--app-surface)] p-3.5 sm:p-4">
-              <div className="mb-3 flex items-start justify-between gap-2">
-                <div>
-                  <h2 className="m-0 text-[12px] font-semibold text-[var(--app-text)]">
-                    Aktivitas terbaru
-                  </h2>
-                  <p className="mb-0 mt-1 text-[10px] text-[var(--app-muted)]">
-                    Perubahan dan pekerjaan terakhir
-                  </p>
-                </div>
-                <Bell
-                  size={14}
-                  className="text-[var(--app-muted)]"
-                  aria-hidden="true"
-                />
-              </div>
-              <div className="grid min-h-[104px] place-items-center rounded-lg border border-dashed border-[var(--app-line)] px-3 py-4 text-center">
-                <p className="m-0 text-[10.5px] leading-relaxed text-[var(--app-muted)]">
-                  Belum ada aktivitas yang tersimpan.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => onNavigate("chat")}
-                className="mt-2 flex min-h-8 w-full items-center justify-between border-t border-[var(--app-line)] pt-2 text-left text-[10px] font-medium text-[var(--app-text-soft)] hover:text-[var(--app-text-strong)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-ring)]"
-              >
-                Mulai dari chat
-                <ArrowRight size={12} aria-hidden="true" />
-              </button>
-            </section>
-
-            <section className="min-w-0 rounded-xl border border-[var(--app-line)] bg-[var(--app-surface)] p-3.5 sm:p-4">
-              <div className="mb-3 flex items-start justify-between gap-2">
-                <div>
-                  <h2 className="m-0 text-[12px] font-semibold text-[var(--app-text)]">
-                    Tugas perlu perhatian
-                  </h2>
-                  <p className="mb-0 mt-1 text-[10px] text-[var(--app-muted)]">
-                    Daftar prioritas dan deadline
-                  </p>
-                </div>
-                <ListChecks
-                  size={15}
-                  className="text-[var(--app-muted)]"
-                  aria-hidden="true"
-                />
-              </div>
-              <div className="grid min-h-[104px] place-items-center rounded-lg border border-dashed border-[var(--app-line)] px-3 py-4 text-center">
-                <p className="m-0 text-[10.5px] leading-relaxed text-[var(--app-muted)]">
-                  Tugas belum tersedia karena penyimpanan belum terhubung.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => onNavigate("tasks")}
-                className="mt-2 flex min-h-8 w-full items-center justify-between border-t border-[var(--app-line)] pt-2 text-left text-[10px] font-medium text-[var(--app-text-soft)] hover:text-[var(--app-text-strong)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-ring)]"
-              >
-                Lihat semua tugas
-                <ArrowRight size={12} aria-hidden="true" />
-              </button>
-            </section>
-          </div>
-
-          <aside className="grid min-w-0 gap-3 min-[1120px]:sticky min-[1120px]:top-4">
-            <section className="overflow-hidden rounded-xl border border-[var(--app-line)] bg-[var(--app-surface)]">
-              <div className="border-b border-[var(--app-line)] px-3.5 py-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <h2 className="m-0 text-[12px] font-semibold text-[var(--app-text)]">
-                      Agenda
-                    </h2>
-                    <p className="mb-0 mt-1 text-[10px] text-[var(--app-muted)]">
-                      Tugas dan jadwal berikutnya
-                    </p>
-                  </div>
-                  <CalendarDays
-                    size={15}
-                    className="text-[#78b9bd]"
-                    aria-hidden="true"
-                  />
-                </div>
-              </div>
-              <div className="p-3.5">
-                <div className="grid min-h-[110px] place-items-center rounded-lg border border-dashed border-[var(--app-line)] px-3 py-4 text-center">
-                  <div>
-                    <p className="m-0 text-[10.5px] font-medium text-[var(--app-text-soft)]">
-                      Belum ada agenda
-                    </p>
-                    <p className="mb-0 mt-1 text-[9.5px] leading-relaxed text-[var(--app-muted)]">
-                      Kalender belum terhubung ke data tugas.
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onNavigate("calendar")}
-                  className="mt-2 flex min-h-8 w-full items-center justify-between text-left text-[10px] font-medium text-[var(--app-text-soft)] hover:text-[var(--app-text-strong)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-ring)]"
-                >
-                  Buka kalender
-                  <ArrowRight size={12} aria-hidden="true" />
-                </button>
-              </div>
-            </section>
-
-            <section className="rounded-xl border border-[var(--app-line)] bg-[var(--app-surface)] p-3.5">
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <div>
-                  <h2 className="m-0 text-[12px] font-semibold text-[var(--app-text)]">
-                    Koneksi layanan
-                  </h2>
-                  <p className="mb-0 mt-1 text-[10px] text-[var(--app-muted)]">
-                    Status integrasi eksternal
-                  </p>
-                </div>
-                <Plug
-                  size={14}
-                  className="text-[var(--app-muted)]"
-                  aria-hidden="true"
-                />
-              </div>
-              <ul className="m-0 list-none p-0">
-                {INTEGRATIONS.map((integration) => {
-                  const Icon = integration.icon;
+            <nav aria-label={t("Bagian dashboard")}>
+              <ul className="m-0 grid list-none grid-cols-2 gap-1 p-0 lg:flex lg:flex-col">
+                {DASHBOARD_SECTIONS.map((section) => {
+                  const Icon = section.icon;
+                  const isActive = activeSection === section.id;
                   return (
-                    <li
-                      key={integration.name}
-                      className="flex items-center gap-2 border-t border-[var(--app-line)] py-2 first:border-t-0"
-                    >
-                      <Icon
-                        size={13}
-                        className="shrink-0 text-[var(--app-muted)]"
-                        aria-hidden="true"
-                      />
-                      <span className="min-w-0 flex-1 truncate text-[10px] text-[var(--app-text-soft)]">
-                        {integration.name}
-                      </span>
-                      <span className="size-1.5 shrink-0 rounded-full bg-[var(--app-line-strong)]" />
+                    <li key={section.id} className="min-w-0">
+                      <button
+                        type="button"
+                        aria-current={isActive ? "page" : undefined}
+                        onClick={() => selectSection(section.id)}
+                        className={`flex w-full shrink-0 items-center gap-2 rounded-lg border-0 px-2.5 py-2 text-left text-[11.5px] transition-colors ${
+                          isActive
+                            ? "bg-[var(--app-active)] text-[var(--app-text-strong)]"
+                            : "bg-transparent text-[var(--app-muted)] hover:bg-[var(--app-hover)] hover:text-[var(--app-text)]"
+                        } ${FOCUS}`}
+                      >
+                        <Icon size={13} aria-hidden="true" />
+                        <span className="truncate">{t(section.label)}</span>
+                      </button>
                     </li>
                   );
                 })}
               </ul>
-              <button
-                type="button"
-                onClick={() => onNavigate("integrations")}
-                className="mt-1 flex min-h-8 w-full items-center justify-between border-t border-[var(--app-line)] pt-2 text-left text-[10px] font-medium text-[var(--app-text-soft)] hover:text-[var(--app-text-strong)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-ring)]"
-              >
-                Lihat integrasi
-                <ArrowRight size={12} aria-hidden="true" />
-              </button>
-            </section>
-
-            <section className="overflow-hidden rounded-xl border border-[var(--app-line)] bg-[var(--app-surface)]">
-              <div className="relative aspect-[16/8]">
-                <Image
-                  src="/dashboard-study.svg"
-                  alt=""
-                  fill
-                  sizes="(max-width: 1120px) 100vw, 276px"
-                  className="object-cover"
-                />
-              </div>
-              <div className="border-t border-[var(--app-line)] px-3.5 py-3">
-                <h2 className="m-0 text-[11.5px] font-medium text-[var(--app-text-soft)]">
-                  Ruang belajar BrekVerse
-                </h2>
-                <p className="mb-0 mt-1 text-[9.5px] leading-relaxed text-[var(--app-muted)]">
-                  Ilustrasi dekoratif; belum menampilkan data akun.
-                </p>
-              </div>
-            </section>
+            </nav>
+            <p className="mb-0 mt-2 hidden border-t border-[var(--app-line)] px-2 pt-2.5 text-[11px] leading-[1.5] text-[var(--app-muted)] lg:block">
+              {t("Satu bagian ditampilkan setiap kali.")}
+            </p>
           </aside>
-        </div>
+
+          <main
+            key={activeSection}
+            className="grid min-w-0 flex-1 gap-4 animate-in fade-in-0 duration-200 motion-reduce:animate-none"
+          >
+            {/* Ringkasan */}
+            {activeSection === "overview" ? (
+              <>
+                <section
+                  aria-labelledby="dashboard-overview-stats"
+                  className="flex flex-col gap-3"
+                >
+                  <div className="flex flex-wrap items-end justify-between gap-2 px-1">
+                    <div>
+                      <h2
+                        id="dashboard-overview-stats"
+                        className="m-0 text-[13px] font-semibold text-[var(--app-text)]"
+                      >
+                        {t("Statistik")}
+                      </h2>
+                      <p className="mb-0 mt-0.5 text-[11.5px] text-[var(--app-muted)]">
+                        {t("Angka utama dan tren 7 hari terakhir")}
+                      </p>
+                    </div>
+                    <StatusBadge label="Belum ada data" />
+                  </div>
+
+                  <div
+                    role="group"
+                    aria-label={t("Ringkasan angka")}
+                    className="grid gap-3 sm:grid-cols-2 min-[1150px]:grid-cols-4"
+                  >
+                    {KPI.map((item) => {
+                      const Icon = item.icon;
+                      return (
+                        <button
+                          key={item.label}
+                          type="button"
+                          onClick={() => onNavigate(item.destination)}
+                          className={`flex min-w-0 flex-col rounded-xl border border-[var(--app-line)] bg-[var(--app-surface)] p-4 text-left transition-colors hover:border-[var(--app-line-strong)] hover:bg-[var(--app-hover)] ${FOCUS}`}
+                        >
+                          <span className="flex items-center justify-between gap-2">
+                            <span className="text-[12px] text-[var(--app-muted)]">
+                              {t(item.label)}
+                            </span>
+                            <Icon
+                              size={16}
+                              strokeWidth={1.8}
+                              className="text-[#78b9bd]"
+                              aria-hidden="true"
+                            />
+                          </span>
+                          <span className="mt-3 text-[30px] font-semibold leading-none tracking-[-0.03em] text-[var(--app-text-strong)]">
+                            {item.value}
+                          </span>
+                          <span className="mt-2 truncate text-[11px] text-[var(--app-muted)]">
+                            {t(item.note)}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
+                    <Panel
+                      title="Tren 7 hari"
+                      description="Tugas selesai per hari"
+                      icon={BarChart3}
+                      onNavigate={onNavigate}
+                    >
+                      <div className="relative h-[130px]">
+                        <div className="absolute inset-x-0 top-0 h-px bg-[var(--app-line)]" />
+                        <div className="absolute inset-x-0 top-1/3 h-px bg-[var(--app-line)]" />
+                        <div className="absolute inset-x-0 top-2/3 h-px bg-[var(--app-line)]" />
+                        <div className="absolute inset-x-0 bottom-0 h-px bg-[var(--app-line-strong)]" />
+                        <div className="absolute inset-0 grid place-items-center">
+                          <span className="rounded-md bg-[var(--app-surface)] px-2 py-1 text-[11px] text-[var(--app-muted)]">
+                            {t("Belum ada data tugas")}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="mt-2 grid grid-cols-7 text-center text-[10px] text-[var(--app-muted)]">
+                        {weekdays.map((day, index) => (
+                          <span
+                            key={`${day}-${index}`}
+                            className={
+                              index === todayIndex
+                                ? "font-semibold text-[var(--app-text-strong)]"
+                                : undefined
+                            }
+                          >
+                            {day}
+                          </span>
+                        ))}
+                      </div>
+                      <p className="mb-0 mt-3 flex items-center gap-1.5 text-[10.5px] text-[var(--app-muted)]">
+                        <span
+                          className="size-2 rounded-full border border-[var(--app-line-strong)]"
+                          aria-hidden="true"
+                        />
+                        {t("Tugas selesai")}
+                      </p>
+                    </Panel>
+
+                    <Panel
+                      title="Komposisi tugas"
+                      description="Status pengerjaan dan prioritas"
+                      icon={ListChecks}
+                      onNavigate={onNavigate}
+                    >
+                      <p className="m-0 mb-2 text-[10.5px] font-medium tracking-[0.05em] text-[var(--app-muted)] uppercase">
+                        {t("Status pengerjaan")}
+                      </p>
+                      <MetricList rows={TASK_STATUS_ROWS} />
+                      <p className="mb-2 mt-4 border-t border-[var(--app-line)] pt-3 text-[10.5px] font-medium tracking-[0.05em] text-[var(--app-muted)] uppercase">
+                        {t("Prioritas")}
+                      </p>
+                      <MetricList rows={PRIORITY_ROWS} />
+                    </Panel>
+                  </div>
+                </section>
+
+                <div className="grid gap-4 xl:grid-cols-2">
+                  <Panel
+                    title="Tugas perlu perhatian"
+                    description="Daftar prioritas dan deadline"
+                    icon={ListChecks}
+                    action={{ label: "Lihat semua tugas", destination: "tasks" }}
+                    onNavigate={onNavigate}
+                  >
+                    <EmptyState
+                      title="Belum ada tugas"
+                      description="Tugas belum tersedia karena penyimpanan belum terhubung."
+                      minHeight="min-h-[150px]"
+                    />
+                  </Panel>
+
+                  <Panel
+                    title="Agenda hari ini"
+                    description="Jadwal kuliah dan kegiatan hari ini"
+                    icon={CalendarDays}
+                    action={{ label: "Buka kalender", destination: "calendar" }}
+                    onNavigate={onNavigate}
+                  >
+                    <EmptyState
+                      title="Belum ada agenda"
+                      description="Google Calendar belum tersambung, jadi belum ada event."
+                      minHeight="min-h-[150px]"
+                    />
+                  </Panel>
+                </div>
+
+                <div className="grid gap-4 xl:grid-cols-2">
+                  <Panel
+                    title="Status fitur"
+                    description="Yang sudah dan belum tersedia di aplikasi"
+                    icon={CircleHelp}
+                    badge="Belum terhubung"
+                    onNavigate={onNavigate}
+                  >
+                    <ul className="m-0 flex list-none flex-col gap-2 p-0">
+                      {FEATURE_STATUS.map((item) => (
+                        <InfoRow
+                          key={item.label}
+                          icon={item.icon}
+                          title={item.label}
+                          detail={item.detail}
+                          status={item.status}
+                        />
+                      ))}
+                    </ul>
+                  </Panel>
+
+                  <Panel
+                    title="Pintasan"
+                    description="Buka bagian yang sudah bisa dipakai"
+                    icon={ArrowRight}
+                    onNavigate={onNavigate}
+                  >
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {SHORTCUTS.map((item) => (
+                        <QuickLink
+                          key={item.label}
+                          icon={item.icon}
+                          label={item.label}
+                          detail={item.detail}
+                          onClick={() => onNavigate(item.destination)}
+                        />
+                      ))}
+                    </div>
+                  </Panel>
+                </div>
+
+                <p className="m-0 px-1 text-[11px] leading-[1.6] text-[var(--app-muted)]">
+                  {t(
+                    "Angka di atas akan terisi setelah penyimpanan dan backend terhubung.",
+                  )}
+                </p>
+              </>
+            ) : null}
+
+            {/* Tugas hari ini */}
+            {activeSection === "today" ? (
+              <>
+                <section
+                  aria-label={t("Angka tugas hari ini")}
+                  className="grid gap-3 sm:grid-cols-3"
+                >
+                  <StatTile
+                    label="Hari ini"
+                    note="Belum ada tugas tersimpan"
+                    icon={ListChecks}
+                  />
+                  <StatTile
+                    label="Minggu ini"
+                    note="Menunggu data tugas"
+                    icon={CalendarDays}
+                  />
+                  <StatTile
+                    label="Terlambat"
+                    note="Menunggu data tugas"
+                    icon={Clock}
+                  />
+                </section>
+
+                <Panel
+                  title="Daftar tugas"
+                  description="Prioritas dan deadline terdekat"
+                  icon={ListChecks}
+                  action={{ label: "Lihat semua tugas", destination: "tasks" }}
+                  onNavigate={onNavigate}
+                >
+                  <div className="overflow-hidden rounded-lg border border-[var(--app-line)]">
+                    <div className="hidden grid-cols-[minmax(0,1fr)_140px_110px_100px] gap-3 border-b border-[var(--app-line)] bg-[var(--app-hover)] px-3 py-2 text-[11px] text-[var(--app-muted)] sm:grid">
+                      <span>{t("Tugas")}</span>
+                      <span>{t("Mata kuliah")}</span>
+                      <span>{t("Deadline")}</span>
+                      <span>{t("Prioritas")}</span>
+                    </div>
+                    <div className="grid min-h-[180px] place-items-center px-4 py-6 text-center">
+                      <div className="max-w-[360px]">
+                        <p className="m-0 text-[12px] font-medium text-[var(--app-text-soft)]">
+                          {t("Belum ada tugas")}
+                        </p>
+                        <p className="mb-0 mt-1 text-[11px] leading-relaxed text-[var(--app-muted)]">
+                          {t(
+                            "Tugas akan tampil di tabel ini setelah penyimpanan terhubung. Kamu bisa minta BrekVerse AI mengambil deadline dari dokumen lewat chat.",
+                          )}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </Panel>
+
+                <div className="grid gap-4 xl:grid-cols-2">
+                  <Panel
+                    title="Sebaran prioritas"
+                    description="Jumlah tugas per tingkat prioritas"
+                    icon={BarChart3}
+                    onNavigate={onNavigate}
+                  >
+                    <MetricList rows={PRIORITY_ROWS} />
+                  </Panel>
+
+                  <Panel
+                    title="Status pengerjaan"
+                    description="Progres tugas saat ini"
+                    icon={CheckCircle2}
+                    onNavigate={onNavigate}
+                  >
+                    <MetricList rows={TASK_STATUS_ROWS} />
+                  </Panel>
+                </div>
+
+                <Panel
+                  title="Sumber tugas"
+                  description="Cara tugas akan masuk ke daftar"
+                  icon={FileText}
+                  onNavigate={onNavigate}
+                >
+                  <ul className="m-0 grid list-none gap-2 p-0 sm:grid-cols-3">
+                    {TASK_SOURCES.map((item) => (
+                      <li
+                        key={item.label}
+                        className="rounded-lg border border-[var(--app-line)] px-3 py-3"
+                      >
+                        <item.icon
+                          size={15}
+                          strokeWidth={1.8}
+                          className="text-[#78b9bd]"
+                          aria-hidden="true"
+                        />
+                        <span className="mt-2 block text-[12px] font-medium text-[var(--app-text)]">
+                          {t(item.label)}
+                        </span>
+                        <span className="mt-0.5 block text-[11px] leading-[1.5] text-[var(--app-muted)]">
+                          {t(item.detail)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </Panel>
+              </>
+            ) : null}
+
+            {/* Streak belajar */}
+            {activeSection === "streak" ? (
+              <>
+                <section
+                  aria-label={t("Angka streak")}
+                  className="grid gap-3 sm:grid-cols-3"
+                >
+                  <StatTile
+                    label="Streak saat ini"
+                    note="Belum ada hari tercatat"
+                    icon={Flame}
+                  />
+                  <StatTile
+                    label="Rekor terbaik"
+                    note="Belum ada rekor"
+                    icon={CheckCircle2}
+                  />
+                  <StatTile
+                    label="Hari aktif minggu ini"
+                    note="Belum ada hari aktif"
+                    icon={CalendarDays}
+                  />
+                </section>
+
+                <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
+                  <Panel
+                    title="Streak saat ini"
+                    description="Hari berturut-turut kamu menyelesaikan tugas"
+                    icon={Flame}
+                    badge="Belum tercatat"
+                    onNavigate={onNavigate}
+                  >
+                    <div className="flex items-end gap-2">
+                      <span className="text-[44px] font-semibold leading-none tracking-[-0.03em] text-[var(--app-text-strong)]">
+                        —
+                      </span>
+                      <span className="pb-1.5 text-[12px] text-[var(--app-muted)]">
+                        {t("hari berturut-turut")}
+                      </span>
+                    </div>
+                    <div className="mt-5 rounded-lg border border-[var(--app-line)] px-4 py-4">
+                      <p className="mb-3 mt-0 text-[10.5px] font-medium tracking-[0.05em] text-[var(--app-muted)] uppercase">
+                        {t("Empat minggu terakhir")}
+                      </p>
+                      <StreakGrid locale={locale} />
+                    </div>
+                    <p className="mb-0 mt-4 text-[11px] leading-relaxed text-[var(--app-muted)]">
+                      {t(
+                        "Kanan berarti hari ini. Lingkaran kosong berarti belum ada aktivitas yang tercatat.",
+                      )}
+                    </p>
+                  </Panel>
+
+                  <Panel
+                    title="Cara menghitung"
+                    description="Aturan yang akan berlaku setelah data tersimpan"
+                    icon={BookOpen}
+                    onNavigate={onNavigate}
+                  >
+                    <ol className="m-0 flex list-none flex-col gap-3 p-0">
+                      {[
+                        "Selesaikan minimal satu tugas pada hari itu.",
+                        "Hari tanpa tugas selesai memutus streak.",
+                        "Rekor terbaik menyimpan angka tertinggi.",
+                      ].map((step, index) => (
+                        <li key={step} className="flex items-start gap-2.5">
+                          <span className="grid size-5 shrink-0 place-items-center rounded-full border border-[var(--app-line-strong)] text-[10px] font-medium text-[var(--app-muted)]">
+                            {index + 1}
+                          </span>
+                          <span className="text-[11.5px] leading-[1.6] text-[var(--app-text-soft)]">
+                            {t(step)}
+                          </span>
+                        </li>
+                      ))}
+                    </ol>
+                    <p className="mb-0 mt-4 border-t border-[var(--app-line)] pt-3 text-[11px] leading-[1.6] text-[var(--app-muted)]">
+                      {t(
+                        "Streak mulai dihitung setelah tugas dan sesi belajar tersimpan. Rekor terbaik: —",
+                      )}
+                    </p>
+                  </Panel>
+                </div>
+              </>
+            ) : null}
+
+            {/* Aktivitas belajar */}
+            {activeSection === "activity" ? (
+              <>
+                <section
+                  aria-label={t("Aktivitas 7 hari")}
+                  className="grid gap-3 sm:grid-cols-3"
+                >
+                  <StatTile
+                    label="Tugas selesai"
+                    note="Menunggu data tugas"
+                    icon={CheckCircle2}
+                  />
+                  <StatTile
+                    label="Sesi belajar"
+                    note="Belum ada sesi tercatat"
+                    icon={BookOpen}
+                  />
+                  <StatTile
+                    label="Rata-rata per hari"
+                    note="Belum ada data 7 hari"
+                    icon={BarChart3}
+                  />
+                </section>
+
+                <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
+                  <Panel
+                    title="Aktivitas 7 hari"
+                    description="Tugas selesai per hari, 7 hari terakhir"
+                    icon={BarChart3}
+                    onNavigate={onNavigate}
+                  >
+                    <div className="relative h-[220px]">
+                      <div className="absolute inset-x-0 top-0 h-px bg-[var(--app-line)]" />
+                      <div className="absolute inset-x-0 top-1/3 h-px bg-[var(--app-line)]" />
+                      <div className="absolute inset-x-0 top-2/3 h-px bg-[var(--app-line)]" />
+                      <div className="absolute inset-x-0 bottom-0 h-px bg-[var(--app-line-strong)]" />
+                      <div className="absolute inset-0 grid place-items-center">
+                        <span className="rounded-md bg-[var(--app-surface)] px-2 py-1 text-[11px] text-[var(--app-muted)]">
+                          {t("Grafik terisi setelah ada tugas selesai")}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="mt-2 grid grid-cols-7 text-center text-[10px] text-[var(--app-muted)]">
+                      {weekdays.map((d, i) => (
+                        <span
+                          key={`${d}-${i}`}
+                          className={
+                            i === todayIndex
+                              ? "font-semibold text-[var(--app-text-strong)]"
+                              : undefined
+                          }
+                        >
+                          {d}
+                        </span>
+                      ))}
+                    </div>
+                  </Panel>
+
+                  <Panel
+                    title="Rincian minggu ini"
+                    description="Angka akan terisi setelah aktivitas tercatat."
+                    icon={Clock}
+                    onNavigate={onNavigate}
+                  >
+                    <MetricList rows={ACTIVITY_SUMMARY} />
+                  </Panel>
+                </div>
+
+                <div className="grid gap-4 xl:grid-cols-2">
+                  <Panel
+                    title="Distribusi jenis aktivitas"
+                    description="Tugas, dokumen, dan percakapan"
+                    icon={BarChart3}
+                    onNavigate={onNavigate}
+                  >
+                    <MetricList rows={ACTIVITY_TYPES} />
+                  </Panel>
+
+                  <Panel
+                    title="Aktivitas per mata kuliah"
+                    description="Rincian setelah tugas tersimpan"
+                    icon={BookOpen}
+                    onNavigate={onNavigate}
+                  >
+                    <EmptyState
+                      title="Belum ada mata kuliah tersimpan."
+                      description="Mata kuliah akan muncul dari tugas yang kamu simpan."
+                      minHeight="min-h-[150px]"
+                    />
+                  </Panel>
+                </div>
+              </>
+            ) : null}
+
+            {/* Alur agent */}
+            {activeSection === "agent" ? (
+              <>
+                <Panel
+                  title="Alur kerja AI agent"
+                  description="Rangkaian tahap yang direncanakan; backend belum terhubung."
+                  icon={Workflow}
+                  badge="Backend belum terhubung"
+                  onNavigate={onNavigate}
+                >
+                  <ol className="m-0 grid list-none grid-cols-2 gap-2 p-0 sm:grid-cols-3 min-[1150px]:grid-cols-6">
+                    {AGENT_STEPS.map((step, i) => (
+                      <li
+                        key={step.label}
+                        className="rounded-lg border border-[var(--app-line)] px-3 py-2.5"
+                      >
+                        <span className="grid size-5 place-items-center rounded-full border border-[var(--app-line-strong)] text-[10px] font-medium text-[var(--app-muted)]">
+                          {i + 1}
+                        </span>
+                        <span className="mt-2 block text-[12.5px] font-medium text-[var(--app-text)]">
+                          {t(step.label)}
+                        </span>
+                        <span className="mt-0.5 block text-[11px] text-[var(--app-muted)]">
+                          {t(step.description)}
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                </Panel>
+
+                <div className="grid gap-4 xl:grid-cols-2">
+                  <Panel
+                    title="Status layanan"
+                    description="Komponen yang dibutuhkan agent"
+                    icon={Bot}
+                    onNavigate={onNavigate}
+                  >
+                    <ul className="m-0 flex list-none flex-col gap-2 p-0">
+                      {AGENT_STATUS.map((item) => (
+                        <InfoRow
+                          key={item.label}
+                          icon={item.icon}
+                          title={item.label}
+                          detail={item.detail}
+                          status={item.status}
+                        />
+                      ))}
+                    </ul>
+                  </Panel>
+
+                  <Panel
+                    title="Persetujuan manusia"
+                    description="Tindakan yang selalu minta izin"
+                    icon={ShieldCheck}
+                    onNavigate={onNavigate}
+                  >
+                    <ul className="m-0 flex list-none flex-col gap-2 p-0">
+                      {APPROVAL_ACTIONS.map((item) => (
+                        <li
+                          key={item.label}
+                          className="flex items-start gap-2.5 rounded-lg border border-[var(--app-line)] px-3 py-2.5"
+                        >
+                          <ShieldCheck
+                            size={14}
+                            strokeWidth={1.8}
+                            className="mt-0.5 shrink-0 text-[var(--app-muted)]"
+                            aria-hidden="true"
+                          />
+                          <span className="min-w-0">
+                            <span className="block text-[12.5px] font-medium text-[var(--app-text)]">
+                              {t(item.label)}
+                            </span>
+                            <span className="mt-0.5 block text-[11px] leading-[1.5] text-[var(--app-muted)]">
+                              {t(item.detail)}
+                            </span>
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                    <p className="mb-0 mt-3 border-t border-[var(--app-line)] pt-3 text-[11px] leading-[1.6] text-[var(--app-muted)]">
+                      {t(
+                        "Persetujuan diminta saat tindakan dijalankan, bukan disimpan sebagai izin permanen.",
+                      )}
+                    </p>
+                  </Panel>
+                </div>
+
+                <div className="grid gap-4 xl:grid-cols-2">
+                  <Panel
+                    title="Menunggu persetujuan"
+                    description="Tindakan yang perlu kamu setujui"
+                    icon={ShieldCheck}
+                    onNavigate={onNavigate}
+                  >
+                    <EmptyState
+                      title="Tidak ada tindakan menunggu persetujuan"
+                      description="Agent selalu minta izinmu sebelum mengubah data, mengirim pesan, atau membuat event di layanan luar."
+                      minHeight="min-h-[150px]"
+                    />
+                  </Panel>
+
+                  <Panel
+                    title="Permintaan terakhir"
+                    description="Riwayat eksekusi agent"
+                    icon={Bot}
+                    action={{ label: "Buka chat", destination: "chat" }}
+                    onNavigate={onNavigate}
+                  >
+                    <EmptyState
+                      title="Belum ada permintaan yang dijalankan."
+                      description="Riwayat eksekusi akan muncul setelah backend agent terhubung."
+                      minHeight="min-h-[150px]"
+                    />
+                  </Panel>
+                </div>
+
+                <Panel
+                  title="Yang bisa diminta sekarang"
+                  description="Contoh permintaan untuk dikirim lewat chat"
+                  icon={MessageSquare}
+                  onNavigate={onNavigate}
+                >
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    {AGENT_CAPABILITIES.map((item) => (
+                      <QuickLink
+                        key={item.label}
+                        icon={item.icon}
+                        label={item.label}
+                        detail={item.detail}
+                        onClick={() => onNavigate("chat")}
+                      />
+                    ))}
+                  </div>
+                </Panel>
+              </>
+            ) : null}
+
+            {/* Aktivitas terbaru */}
+            {activeSection === "recent" ? (
+              <>
+                <Panel
+                  title="Riwayat aktivitas"
+                  description="Perubahan dan pekerjaan terakhir"
+                  icon={Bell}
+                  action={{ label: "Mulai dari chat", destination: "chat" }}
+                  onNavigate={onNavigate}
+                >
+                  <EmptyState
+                    title="Belum ada aktivitas"
+                    description="Riwayat aktivitas belum tersedia karena penyimpanan akun belum terhubung."
+                    minHeight="min-h-[180px]"
+                  />
+                </Panel>
+
+                <section
+                  aria-label={t("Kategori aktivitas")}
+                  className="grid gap-3 sm:grid-cols-2"
+                >
+                  {RECENT_CATEGORIES.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <div
+                        key={item.label}
+                        className="flex min-w-0 flex-col rounded-xl border border-[var(--app-line)] bg-[var(--app-surface)] p-4"
+                      >
+                        <span className="flex items-center gap-2">
+                          <span className="grid size-7 shrink-0 place-items-center rounded-[8px] bg-[var(--app-hover)] text-[var(--app-text-soft)]">
+                            <Icon
+                              size={14}
+                              strokeWidth={1.8}
+                              aria-hidden="true"
+                            />
+                          </span>
+                          <span className="text-[12.5px] font-medium text-[var(--app-text)]">
+                            {t(item.label)}
+                          </span>
+                        </span>
+                        <p className="mb-0 mt-2 flex-1 text-[11px] leading-[1.5] text-[var(--app-muted)]">
+                          {t(item.detail)}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            item.section
+                              ? selectSection(item.section)
+                              : onNavigate(item.destination)
+                          }
+                          className={`mt-3 inline-flex min-h-8 items-center gap-1.5 self-start rounded-lg border border-[var(--app-line)] px-2.5 text-[11px] font-medium text-[var(--app-text-soft)] transition-colors hover:border-[var(--app-line-strong)] hover:bg-[var(--app-hover)] hover:text-[var(--app-text-strong)] ${FOCUS}`}
+                        >
+                          {t(item.action)}
+                          <ArrowRight size={12} aria-hidden="true" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </section>
+
+                <Panel
+                  title="Kebijakan riwayat"
+                  description="Bagaimana aktivitas akan disimpan"
+                  icon={ShieldCheck}
+                  onNavigate={onNavigate}
+                >
+                  <ul className="m-0 flex list-none flex-col gap-2 p-0">
+                    {HISTORY_NOTES.map((note) => (
+                      <li
+                        key={note}
+                        className="flex items-start gap-2.5 rounded-lg border border-[var(--app-line)] px-3 py-2.5 text-[11px] leading-[1.6] text-[var(--app-muted)]"
+                      >
+                        <CheckCircle2
+                          size={13}
+                          strokeWidth={1.8}
+                          className="mt-0.5 shrink-0 text-[var(--app-text-soft)]"
+                          aria-hidden="true"
+                        />
+                        <span>{t(note)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </Panel>
+              </>
+            ) : null}
           </main>
         </div>
       </div>

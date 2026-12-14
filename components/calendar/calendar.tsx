@@ -10,8 +10,9 @@ import {
   ListChecks,
   Plug,
 } from "lucide-react";
+import { useAppPreferences } from "../../lib/preferences";
+import { useTranslate } from "../../lib/i18n";
 
-const WEEKDAYS = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
 const VIEW_OPTIONS = [
   { value: "month", label: "Bulan" },
   { value: "week", label: "Minggu" },
@@ -43,8 +44,8 @@ function dateKey(date: Date) {
   return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
 }
 
-function formatLongDate(date: Date) {
-  return new Intl.DateTimeFormat("id-ID", {
+function formatLongDate(date: Date, locale: string) {
+  return new Intl.DateTimeFormat(locale, {
     weekday: "long",
     day: "numeric",
     month: "long",
@@ -57,6 +58,9 @@ type CalendarProps = {
 };
 
 export default function Calendar({ onNavigate }: CalendarProps) {
+  const preferences = useAppPreferences();
+  const t = useTranslate();
+  const locale = preferences.language === "en" ? "en-US" : "id-ID";
   const todaySnapshot = useSyncExternalStore(
     subscribeToToday,
     getTodaySnapshot,
@@ -90,11 +94,16 @@ export default function Calendar({ onNavigate }: CalendarProps) {
       ? new Date(visibleMonth.getFullYear(), visibleMonth.getMonth(), selected)
       : null;
   const monthLabel = visibleMonth
-    ? new Intl.DateTimeFormat("id-ID", {
+    ? new Intl.DateTimeFormat(locale, {
         month: "long",
         year: "numeric",
       }).format(visibleMonth)
-    : "Memuat kalender...";
+    : t("Memuat kalender...");
+  const weekdays = Array.from({ length: 7 }, (_, index) =>
+    new Intl.DateTimeFormat(locale, { weekday: "short" }).format(
+      new Date(2025, 0, index + 5)
+    )
+  );
 
   const selectDate = (date: Date) => {
     if (!today) return;
@@ -157,15 +166,15 @@ export default function Calendar({ onNavigate }: CalendarProps) {
         <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
           <div>
             <p className="mb-1.5 text-[10.5px] font-medium tracking-[0.09em] text-[var(--app-muted)] uppercase">
-              Ruang kerja akademik
+              {t("Ruang kerja akademik")}
             </p>
             <h1 className="m-0 text-[24px] font-semibold tracking-[-0.025em] text-[var(--app-text-strong)] sm:text-[28px]">
-              Kalender
+              {t("Kalender")}
             </h1>
           </div>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--app-line)] bg-[var(--app-hover)] px-3 py-1.5 text-[11px] text-[var(--app-muted)]">
             <CircleHelp size={13} aria-hidden="true" />
-            Jadwal belum terhubung
+            {t("Jadwal belum terhubung")}
           </span>
         </header>
 
@@ -181,7 +190,9 @@ export default function Calendar({ onNavigate }: CalendarProps) {
                     {monthLabel}
                   </h2>
                   <p className="mb-0 mt-0.5 text-[10.5px] text-[var(--app-muted)]">
-                    {selectedDate ? formatLongDate(selectedDate) : "Pilih tanggal"}
+                    {selectedDate
+                      ? formatLongDate(selectedDate, locale)
+                      : t("Pilih tanggal")}
                   </p>
                 </div>
               </div>
@@ -189,7 +200,7 @@ export default function Calendar({ onNavigate }: CalendarProps) {
               <div className="flex flex-wrap items-center gap-2">
                 <div
                   className="flex items-center rounded-lg border border-[var(--app-line)] p-0.5"
-                  aria-label="Tampilan kalender"
+                  aria-label={t("Tampilan kalender")}
                 >
                   {VIEW_OPTIONS.map((option) => (
                     <button
@@ -203,7 +214,7 @@ export default function Calendar({ onNavigate }: CalendarProps) {
                           : "text-[var(--app-muted)] hover:text-[var(--app-text)]"
                       }`}
                     >
-                      {option.label}
+                      {t(option.label)}
                     </button>
                   ))}
                 </div>
@@ -213,7 +224,7 @@ export default function Calendar({ onNavigate }: CalendarProps) {
                   disabled={!today}
                   className="min-h-9 rounded-lg border border-[var(--app-line)] px-3 text-[11.5px] font-medium text-[var(--app-text-soft)] transition-colors hover:bg-[var(--app-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-ring)] disabled:opacity-50"
                 >
-                  Hari ini
+                  {t("Hari ini")}
                 </button>
               </div>
             </div>
@@ -221,7 +232,7 @@ export default function Calendar({ onNavigate }: CalendarProps) {
             <div className="flex items-center justify-between border-b border-[var(--app-line)] px-3 py-2 sm:px-5">
               <button
                 type="button"
-                aria-label="Periode sebelumnya"
+                aria-label={t("Periode sebelumnya")}
                 onClick={() =>
                   view === "month"
                     ? changeMonth(-1)
@@ -243,14 +254,14 @@ export default function Calendar({ onNavigate }: CalendarProps) {
               </button>
               <span className="text-[11px] text-[var(--app-muted)]">
                 {view === "month"
-                  ? "Tampilan bulanan"
+                  ? t("Tampilan bulanan")
                   : view === "week"
-                    ? "Tampilan mingguan"
-                    : "Tampilan harian"}
+                    ? t("Tampilan mingguan")
+                    : t("Tampilan harian")}
               </span>
               <button
                 type="button"
-                aria-label="Periode berikutnya"
+                aria-label={t("Periode berikutnya")}
                 onClick={() =>
                   view === "month"
                     ? changeMonth(1)
@@ -274,12 +285,12 @@ export default function Calendar({ onNavigate }: CalendarProps) {
 
             {!visibleMonth ? (
               <div className="grid min-h-[360px] place-items-center text-[12px] text-[var(--app-muted)]">
-                Memuat tanggal perangkat...
+                {t("Memuat tanggal perangkat...")}
               </div>
             ) : view === "month" ? (
               <div className="p-2.5 sm:p-4">
                 <div className="mb-2 grid grid-cols-7">
-                  {WEEKDAYS.map((day) => (
+                  {weekdays.map((day) => (
                     <span
                       key={day}
                       className="py-2 text-center text-[9.5px] font-medium text-[var(--app-muted)] sm:text-[11px]"
@@ -304,7 +315,7 @@ export default function Calendar({ onNavigate }: CalendarProps) {
                       <button
                         key={dateKey(date)}
                         type="button"
-                        aria-label={`Pilih ${formatLongDate(date)}`}
+                        aria-label={`${t("Pilih")} ${formatLongDate(date, locale)}`}
                         aria-pressed={isSelected}
                         onClick={() => selectDate(date)}
                         className={`flex min-h-[48px] min-w-0 flex-col items-start rounded-lg border p-1.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--app-ring)] sm:min-h-[82px] sm:rounded-xl sm:p-2 ${
@@ -342,7 +353,7 @@ export default function Calendar({ onNavigate }: CalendarProps) {
                     <button
                       key={dateKey(date)}
                       type="button"
-                      aria-label={`Pilih ${formatLongDate(date)}`}
+                      aria-label={`${t("Pilih")} ${formatLongDate(date, locale)}`}
                       aria-pressed={isSelected}
                       onClick={() => selectDate(date)}
                       className={`flex min-h-[96px] flex-col items-start rounded-xl border p-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-ring)] ${
@@ -352,7 +363,9 @@ export default function Calendar({ onNavigate }: CalendarProps) {
                       }`}
                     >
                       <span className="text-[10px] text-[var(--app-muted)]">
-                        {WEEKDAYS[date.getDay()]}
+                        {new Intl.DateTimeFormat(locale, {
+                          weekday: "short",
+                        }).format(date)}
                       </span>
                       <span
                         className={`mt-2 grid size-7 place-items-center rounded-lg text-[12px] ${
@@ -364,7 +377,7 @@ export default function Calendar({ onNavigate }: CalendarProps) {
                         {date.getDate()}
                       </span>
                       <span className="mt-auto pt-2 text-[10px] text-[var(--app-muted)]">
-                        Tidak ada agenda
+                        {t("Tidak ada agenda")}
                       </span>
                     </button>
                   );
@@ -377,10 +390,12 @@ export default function Calendar({ onNavigate }: CalendarProps) {
                     <Clock3 size={19} aria-hidden="true" />
                   </span>
                   <h3 className="m-0 text-[15px] font-semibold text-[var(--app-text)]">
-                    {selectedDate ? formatLongDate(selectedDate) : "Pilih tanggal"}
+                    {selectedDate
+                      ? formatLongDate(selectedDate, locale)
+                      : t("Pilih tanggal")}
                   </h3>
                   <p className="mb-0 mt-2 text-[12.5px] leading-relaxed text-[var(--app-muted)]">
-                    Belum ada jadwal untuk ditampilkan pada tanggal ini.
+                    {t("Belum ada jadwal untuk ditampilkan pada tanggal ini.")}
                   </p>
                 </div>
               </div>
@@ -392,10 +407,10 @@ export default function Calendar({ onNavigate }: CalendarProps) {
               <div className="mb-3 flex items-start justify-between gap-2">
                 <div>
                   <h2 className="m-0 text-[14px] font-semibold text-[var(--app-text)]">
-                    Agenda
+                    {t("Agenda")}
                   </h2>
                   <p className="mb-0 mt-1 text-[11px] text-[var(--app-muted)]">
-                    Jadwal terpilih
+                    {t("Jadwal terpilih")}
                   </p>
                 </div>
                 <CalendarDays
@@ -417,7 +432,7 @@ export default function Calendar({ onNavigate }: CalendarProps) {
                         : "text-[var(--app-muted)] hover:text-[var(--app-text)]"
                     }`}
                   >
-                    {label}
+                    {t(label)}
                   </button>
                 ))}
               </div>
@@ -425,17 +440,19 @@ export default function Calendar({ onNavigate }: CalendarProps) {
 
             <div className="p-4">
               <p className="mb-1 text-[10px] font-medium tracking-[0.07em] text-[var(--app-muted)] uppercase">
-                {selectedDate ? formatLongDate(selectedDate) : "Pilih tanggal"}
+                {selectedDate
+                  ? formatLongDate(selectedDate, locale)
+                  : t("Pilih tanggal")}
               </p>
               <div className="mt-3 rounded-xl border border-dashed border-[var(--app-line-strong)] px-3 py-5 text-center">
                 <span className="mx-auto mb-2 grid size-8 place-items-center rounded-lg bg-[var(--app-hover)] text-[var(--app-muted)]">
                   <ListChecks size={15} aria-hidden="true" />
                 </span>
                 <p className="m-0 text-[12px] font-medium text-[var(--app-text-soft)]">
-                  Belum ada agenda
+                  {t("Belum ada agenda")}
                 </p>
                 <p className="mb-0 mt-1 text-[11px] leading-relaxed text-[var(--app-muted)]">
-                  Data tugas dan jadwal belum tersambung.
+                  {t("Data tugas dan jadwal belum tersambung.")}
                 </p>
               </div>
 
@@ -446,20 +463,20 @@ export default function Calendar({ onNavigate }: CalendarProps) {
                   className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-[var(--app-line-strong)] px-3 text-[12px] font-medium text-[var(--app-text-soft)] transition-colors hover:bg-[var(--app-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-ring)]"
                 >
                   <ListChecks size={14} aria-hidden="true" />
-                  Buka tugas
+                  {t("Buka tugas")}
                 </button>
                 <button
                   type="button"
                   disabled
-                  title="Integrasi kalender belum tersedia."
+                  title={t("Integrasi kalender belum tersedia.")}
                   className="inline-flex min-h-10 cursor-not-allowed items-center justify-center gap-2 rounded-lg border border-[var(--app-line)] px-3 text-[12px] text-[var(--app-muted)] opacity-70"
                 >
-                  Hubungkan kalender
+                  {t("Hubungkan kalender")}
                   <Plug size={14} aria-hidden="true" />
                 </button>
               </div>
               <p className="mb-0 mt-3 text-center text-[10.5px] leading-relaxed text-[var(--app-muted)]">
-                Kalender dapat dinavigasi, tetapi event belum disimpan.
+                {t("Kalender dapat dinavigasi, tetapi event belum disimpan.")}
               </p>
             </div>
           </aside>

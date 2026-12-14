@@ -12,6 +12,7 @@ import {
 import { clearChatDraft } from "../../lib/chat-draft";
 import { PageHeader, Section, formatBytes } from "./settings-shared";
 import { settingsStyles as styles } from "./settings-classes";
+import { useTranslate } from "../../lib/i18n";
 
 const STORAGE_ROWS = [
   {
@@ -48,6 +49,7 @@ export default function DataPage({
   onExport: () => void;
   onReset: () => void;
 }) {
+  const t = useTranslate();
   const [cleared, setCleared] = useState(false);
   const bytes: Record<(typeof STORAGE_ROWS)[number]["key"], number> = {
     preferences: preferencesBytes,
@@ -66,7 +68,7 @@ export default function DataPage({
       <PageHeader
         title="Privasi & data"
         description="Lihat apa saja yang disimpan di perangkat ini, ekspor preferensimu, atau kembalikan semuanya ke bawaan."
-        badge={`${formatBytes(total)} lokal`}
+        badge={`${formatBytes(total)} ${t("lokal")}`}
       />
 
       <Section
@@ -79,9 +81,9 @@ export default function DataPage({
             <Database size={17} strokeWidth={1.7} />
           </span>
           <div className={styles.rowText}>
-            <span className={styles.rowTitle}>Total terpakai</span>
+            <span className={styles.rowTitle}>{t("Total terpakai")}</span>
             <span className={styles.rowDesc}>
-              Dihitung dari kunci milik BrekVerse AI saja.
+              {t("Dihitung dari kunci milik BrekVerse AI saja.")}
             </span>
           </div>
           <span className={`${styles.badge} ${styles.badgeOk}`}>
@@ -94,8 +96,8 @@ export default function DataPage({
             <div className={styles.divider} />
             <div className={styles.dataRow}>
               <div className={styles.rowText}>
-                <span className={styles.rowTitle}>{row.label}</span>
-                <span className={styles.rowDesc}>{row.description}</span>
+                <span className={styles.rowTitle}>{t(row.label)}</span>
+                <span className={styles.rowDesc}>{t(row.description)}</span>
               </div>
               <span className={styles.sizeValue}>{formatBytes(bytes[row.key])}</span>
             </div>
@@ -111,7 +113,7 @@ export default function DataPage({
         <div className={styles.actionRow}>
           <button type="button" className={styles.actionBtn} onClick={onExport}>
             <Download size={14} strokeWidth={1.9} />
-            Ekspor preferensi
+            {t("Ekspor preferensi")}
           </button>
           <button
             type="button"
@@ -119,7 +121,7 @@ export default function DataPage({
             onClick={onReset}
           >
             <RotateCcw size={14} strokeWidth={1.9} />
-            {confirmReset ? "Yakin? Klik lagi" : "Reset ke bawaan"}
+            {confirmReset ? t("Yakin? Klik lagi") : t("Reset ke bawaan")}
           </button>
           <button
             type="button"
@@ -128,12 +130,13 @@ export default function DataPage({
             disabled={draftBytes === 0}
           >
             <Eraser size={14} strokeWidth={1.9} />
-            Hapus draf
+            {t("Hapus draf")}
           </button>
         </div>
         <p className={styles.actionHint}>
-          Reset mengembalikan tema, chat, Brexa, sidebar, dan menghapus draf
-          tersimpan. Ekspor menghasilkan berkas JSON berisi pilihanmu saat ini.
+          {t(
+            "Reset mengembalikan tema, chat, Brexa, sidebar, dan menghapus draf tersimpan. Ekspor menghasilkan berkas JSON berisi pilihanmu saat ini."
+          )}
         </p>
         {notice ? (
           <p className={styles.notice} role="status">
@@ -142,7 +145,7 @@ export default function DataPage({
         ) : null}
         {cleared ? (
           <p className={styles.inlineNote} role="status">
-            Draf chat dihapus dari perangkat ini.
+            {t("Draf chat dihapus dari perangkat ini.")}
           </p>
         ) : null}
       </Section>
@@ -157,12 +160,12 @@ export default function DataPage({
             <ShieldCheck size={17} strokeWidth={1.7} />
           </span>
           <div className={styles.rowText}>
-            <span className={styles.rowTitle}>Riwayat chat</span>
+            <span className={styles.rowTitle}>{t("Riwayat chat")}</span>
             <span className={styles.rowDesc}>
-              Pesan belum disimpan. Riwayat hanya ada selama halaman terbuka.
+              {t("Pesan belum disimpan. Riwayat hanya ada selama halaman terbuka.")}
             </span>
           </div>
-          <span className={styles.badge}>Belum tersimpan</span>
+          <span className={styles.badge}>{t("Belum tersimpan")}</span>
         </div>
         <div className={styles.divider} />
         <div className={styles.statusRow}>
@@ -170,12 +173,12 @@ export default function DataPage({
             <Database size={17} strokeWidth={1.7} />
           </span>
           <div className={styles.rowText}>
-            <span className={styles.rowTitle}>Dokumen & lampiran</span>
+            <span className={styles.rowTitle}>{t("Dokumen & lampiran")}</span>
             <span className={styles.rowDesc}>
-              Belum ada unggahan karena pemrosesan dokumen belum tersedia.
+              {t("Belum ada unggahan karena pemrosesan dokumen belum tersedia.")}
             </span>
           </div>
-          <span className={styles.badge}>Belum tersedia</span>
+          <span className={styles.badge}>{t("Belum tersedia")}</span>
         </div>
       </Section>
 
@@ -185,9 +188,9 @@ export default function DataPage({
         description="Yang perlu kamu tahu tentang data di halaman ini."
       >
         <p className={styles.note}>
-          Preferensi tidak pernah dikirim ke server. Menghapus data browser akan
-          menghapus pengaturan ini juga. Karena backend belum tersambung, belum
-          ada akun, tugas, atau catatan yang benar-benar tersimpan.
+          {t(
+            "Preferensi tidak pernah dikirim ke server. Menghapus data browser akan menghapus pengaturan ini juga. Karena backend belum tersambung, belum ada akun, tugas, atau catatan yang benar-benar tersimpan."
+          )}
         </p>
       </Section>
     </>

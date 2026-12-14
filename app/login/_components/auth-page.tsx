@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import AuthForm, { type AuthMode } from "./auth-form";
 import BrandMark from "@/components/brand-mark";
+import { useTranslate } from "@/lib/i18n";
 
 type AuthPageProps = {
   initialMode?: AuthMode;
@@ -12,6 +13,7 @@ type AuthPageProps = {
 
 export default function AuthPage({ initialMode = "masuk" }: AuthPageProps) {
   const router = useRouter();
+  const t = useTranslate();
 
   return (
     <main className="relative flex min-h-dvh flex-col items-center justify-center bg-[var(--app-bg)] px-5 py-12 text-[var(--app-text)]">
@@ -20,7 +22,7 @@ export default function AuthPage({ initialMode = "masuk" }: AuthPageProps) {
         className="absolute top-5 left-5 inline-flex items-center gap-2 text-[13px] text-[var(--app-muted)] transition-colors hover:text-[var(--app-text)]"
       >
         <ArrowLeft size={15} strokeWidth={1.7} />
-        Kembali ke aplikasi
+        {t("Kembali ke aplikasi")}
       </Link>
 
       <div className="w-full max-w-[360px]">

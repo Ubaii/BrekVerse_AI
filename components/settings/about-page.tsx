@@ -3,6 +3,7 @@
 import { Bot, Code2, Info, Package, ShieldCheck } from "lucide-react";
 import { PageHeader, Section } from "./settings-shared";
 import { settingsStyles as styles } from "./settings-classes";
+import { useTranslate } from "../../lib/i18n";
 
 const TECH = [
   { name: "Next.js", version: "16.5.1" },
@@ -14,6 +15,7 @@ const TECH = [
 ];
 
 export default function AboutPage() {
+  const t = useTranslate();
   return (
     <>
       <PageHeader
@@ -41,16 +43,16 @@ export default function AboutPage() {
         <div className={styles.divider} />
         <div className={styles.aboutGrid}>
           <div>
-            <span className={styles.aboutLabel}>Versi</span>
+            <span className={styles.aboutLabel}>{t("Versi")}</span>
             <span className={styles.aboutValue}>0.1.0</span>
           </div>
           <div>
-            <span className={styles.aboutLabel}>Status</span>
-            <span className={styles.aboutValue}>Frontend pratinjau</span>
+            <span className={styles.aboutLabel}>{t("Status")}</span>
+            <span className={styles.aboutValue}>{t("Frontend pratinjau")}</span>
           </div>
           <div>
-            <span className={styles.aboutLabel}>Backend</span>
-            <span className={styles.aboutValue}>Belum tersambung</span>
+            <span className={styles.aboutLabel}>{t("Backend")}</span>
+            <span className={styles.aboutValue}>{t("Belum tersambung")}</span>
           </div>
         </div>
         <div className={styles.divider} />
@@ -59,7 +61,7 @@ export default function AboutPage() {
             <Code2 size={17} strokeWidth={1.7} />
           </span>
           <div className={styles.rowText}>
-            <span className={styles.rowTitle}>Dikembangkan oleh</span>
+            <span className={styles.rowTitle}>{t("Dikembangkan oleh")}</span>
             <span className={styles.rowDesc}>Team Brekfamsnnx</span>
           </div>
         </div>
@@ -84,8 +86,9 @@ export default function AboutPage() {
         <div className={styles.divider} />
         <p className={styles.note}>
           <Info size={14} strokeWidth={1.8} aria-hidden="true" />
-          Halaman ini tidak mencantumkan layanan atau lisensi yang belum
-          diverifikasi di repository.
+          {t(
+            "Halaman ini tidak mencantumkan layanan atau lisensi yang belum diverifikasi di repository.",
+          )}
         </p>
       </Section>
 
@@ -97,17 +100,20 @@ export default function AboutPage() {
         <ul className={styles.ruleList}>
           <li>
             <ShieldCheck size={14} strokeWidth={1.8} aria-hidden="true" />
-            <span>Preferensi hanya disimpan di perangkat ini.</span>
-          </li>
-          <li>
-            <ShieldCheck size={14} strokeWidth={1.8} aria-hidden="true" />
-            <span>Frontend tidak menyimpan kunci API maupun token layanan.</span>
+            <span>{t("Preferensi hanya disimpan di perangkat ini.")}</span>
           </li>
           <li>
             <ShieldCheck size={14} strokeWidth={1.8} aria-hidden="true" />
             <span>
-              Tindakan sensitif oleh agent harus disetujui pengguna saat itu
-              juga.
+              {t("Frontend tidak menyimpan kunci API maupun token layanan.")}
+            </span>
+          </li>
+          <li>
+            <ShieldCheck size={14} strokeWidth={1.8} aria-hidden="true" />
+            <span>
+              {t(
+                "Tindakan sensitif oleh agent harus disetujui pengguna saat itu juga.",
+              )}
             </span>
           </li>
         </ul>

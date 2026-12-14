@@ -4,12 +4,14 @@ import { MoveHorizontal } from "lucide-react";
 import { updatePreferences, type AppPreferences } from "../../lib/preferences";
 import { PageHeader, Section, ToggleRow } from "./settings-shared";
 import { settingsStyles as styles } from "./settings-classes";
+import { useTranslate } from "../../lib/i18n";
 
 export default function AccessibilityPage({
   preferences,
 }: {
   preferences: AppPreferences;
 }) {
+  const t = useTranslate();
   return (
     <>
       <PageHeader
@@ -51,15 +53,15 @@ export default function AccessibilityPage({
             <MoveHorizontal size={17} strokeWidth={1.7} aria-hidden="true" />
           </span>
           <div className={styles.rowText}>
-            <span className={styles.rowTitle}>Kurangi animasi</span>
+            <span className={styles.rowTitle}>{t("Kurangi animasi")}</span>
             <span className={styles.rowDesc}>
               {preferences.reduceMotion
-                ? "Aktif. Transisi dekoratif dan gerak Brexa dikurangi."
-                : "Nonaktif. Kamu bisa mengaktifkannya di Pengaturan Tampilan."}
+                ? t("Aktif. Transisi dekoratif dan gerak Brexa dikurangi.")
+                : t("Nonaktif. Kamu bisa mengaktifkannya di Pengaturan Tampilan.")}
             </span>
           </div>
           <span className={styles.badge}>
-            {preferences.reduceMotion ? "Aktif" : "Nonaktif"}
+            {preferences.reduceMotion ? t("Aktif") : t("Nonaktif")}
           </span>
         </div>
       </Section>

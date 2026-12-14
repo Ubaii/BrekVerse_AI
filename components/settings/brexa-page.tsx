@@ -13,6 +13,7 @@ import {
   type Option,
 } from "./settings-shared";
 import { settingsStyles as styles } from "./settings-classes";
+import { useTranslate } from "../../lib/i18n";
 
 const SIZES: Option<AppPreferences["robotSize"]>[] = [
   { value: "small", label: "Kecil" },
@@ -32,6 +33,7 @@ export default function BrexaPage({
   preferences: AppPreferences;
   onOpenAppearance: () => void;
 }) {
+  const t = useTranslate();
   return (
     <>
       <PageHeader
@@ -95,14 +97,14 @@ export default function BrexaPage({
       >
         <div className={`${styles.row} ${styles.rowStack}`}>
           <div className={styles.rowText}>
-            <span className={styles.rowTitle}>Ukuran Brexa</span>
+            <span className={styles.rowTitle}>{t("Ukuran Brexa")}</span>
             <span className={styles.rowDesc}>
-              Ukuran robot di layar, tanpa mengubah isi antarmuka.
+              {t("Ukuran robot di layar, tanpa mengubah isi antarmuka.")}
             </span>
           </div>
           <Segmented
             name="robot-size"
-            label="Ukuran Brexa"
+            label={t("Ukuran Brexa")}
             value={preferences.robotSize}
             options={SIZES}
             onChange={(robotSize) => updatePreferences({ robotSize })}
@@ -111,15 +113,16 @@ export default function BrexaPage({
         <div className={styles.divider} />
         <div className={`${styles.row} ${styles.rowStack}`}>
           <div className={styles.rowText}>
-            <span className={styles.rowTitle}>Gerak Brexa</span>
+            <span className={styles.rowTitle}>{t("Gerak Brexa")}</span>
             <span className={styles.rowDesc}>
-              Leluasa membuat Brexa terbang ke seluruh layar. Tenang membuat
-              perpindahannya lebih pelan dan jarang.
+              {t(
+                "Leluasa membuat Brexa terbang ke seluruh layar. Tenang membuat perpindahannya lebih pelan dan jarang."
+              )}
             </span>
           </div>
           <Segmented
             name="robot-motion"
-            label="Gerak Brexa"
+            label={t("Gerak Brexa")}
             value={preferences.robotMotion}
             options={MOTIONS}
             onChange={(robotMotion) => updatePreferences({ robotMotion })}
@@ -128,14 +131,14 @@ export default function BrexaPage({
         <div className={styles.divider} />
         <div className={styles.actionRow}>
           <span className={styles.actionText}>
-            Opsi Kurangi animasi juga memaksa gerak Brexa menjadi tenang.
+            {t("Opsi Kurangi animasi juga memaksa gerak Brexa menjadi tenang.")}
           </span>
           <button
             type="button"
             className={styles.actionBtn}
             onClick={onOpenAppearance}
           >
-            Buka pengaturan animasi
+            {t("Buka pengaturan animasi")}
             <ArrowRight size={14} strokeWidth={1.9} />
           </button>
         </div>

@@ -10,8 +10,10 @@ import {
   INTEGRATIONS,
   INTEGRATION_RULES,
 } from "../../lib/integrations";
+import { useTranslate } from "../../lib/i18n";
 
 export default function IntegrationsPage() {
+  const t = useTranslate();
   return (
     <>
       <PageHeader
@@ -35,20 +37,20 @@ export default function IntegrationsPage() {
                   <Icon size={17} strokeWidth={1.7} />
                 </span>
                 <div className={styles.rowText}>
-                  <span className={styles.rowTitle}>{integration.name}</span>
+                  <span className={styles.rowTitle}>{t(integration.name)}</span>
                   <span className={styles.rowDesc}>
-                    {integration.description}
+                    {t(integration.description)}
                   </span>
                 </div>
                 <div className={styles.integrationAction}>
-                  <span className={styles.badge}>Belum tersedia</span>
+                  <span className={styles.badge}>{t("Belum tersedia")}</span>
                   <button
                     type="button"
                     className={styles.actionBtn}
                     disabled
-                    title="Menunggu backend integrasi"
+                    title={t("Menunggu backend integrasi")}
                   >
-                    Hubungkan
+                    {t("Hubungkan")}
                   </button>
                 </div>
               </div>
@@ -66,15 +68,16 @@ export default function IntegrationsPage() {
           {INTEGRATION_RULES.map((rule) => (
             <li key={rule}>
               <ShieldCheck size={14} strokeWidth={1.8} aria-hidden="true" />
-              <span>{rule}</span>
+              <span>{t(rule)}</span>
             </li>
           ))}
         </ul>
         <div className={styles.divider} />
         <p className={styles.note}>
           <Grip size={14} strokeWidth={1.8} aria-hidden="true" />
-          Halaman Integrasi utama dan halaman Pengaturan ini membaca sumber
-          status yang sama: belum ada koneksi nyata.
+          {t(
+            "Halaman Integrasi utama dan halaman Pengaturan ini membaca sumber status yang sama: belum ada koneksi nyata.",
+          )}
         </p>
       </Section>
     </>

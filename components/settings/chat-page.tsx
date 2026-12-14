@@ -18,6 +18,7 @@ import {
   type Option,
 } from "./settings-shared";
 import { settingsStyles as styles } from "./settings-classes";
+import { useTranslate } from "../../lib/i18n";
 
 const CHAT_WIDTHS: Option<AppPreferences["chatWidth"]>[] = [
   { value: "comfortable", label: "Nyaman" },
@@ -38,6 +39,7 @@ export default function ChatPage({
   preferences: AppPreferences;
   draftBytes: number;
 }) {
+  const t = useTranslate();
   const [cleared, setCleared] = useState(false);
   const [resetNotice, setResetNotice] = useState(false);
 
@@ -51,7 +53,6 @@ export default function ChatPage({
       chatTextSize: DEFAULT_PREFERENCES.chatTextSize,
       chatWidth: DEFAULT_PREFERENCES.chatWidth,
       enterToSend: DEFAULT_PREFERENCES.enterToSend,
-      showSuggestions: DEFAULT_PREFERENCES.showSuggestions,
       persistDraft: DEFAULT_PREFERENCES.persistDraft,
       showTimestamps: DEFAULT_PREFERENCES.showTimestamps,
       autoFocusComposer: DEFAULT_PREFERENCES.autoFocusComposer,
@@ -96,18 +97,9 @@ export default function ChatPage({
 
       <Section
         id="settings-chat-bantuan"
-        title="Bantuan & draf"
-        description="Kendali atas saran dan teks yang belum terkirim."
+        title="Draf pesan"
+        description="Atur penyimpanan teks yang belum terkirim."
       >
-        <ToggleRow
-          title="Tampilkan saran prompt"
-          description="Menampilkan empat contoh pertanyaan saat chat masih kosong."
-          checked={preferences.showSuggestions}
-          onCheckedChange={(showSuggestions) =>
-            updatePreferences({ showSuggestions })
-          }
-        />
-        <div className={styles.divider} />
         <ToggleRow
           title="Simpan draf otomatis"
           description="Draf yang belum dikirim tetap ada setelah halaman dimuat ulang. Hanya tersimpan di perangkat ini."
@@ -119,7 +111,7 @@ export default function ChatPage({
         <div className={styles.divider} />
         <div className={styles.actionRow}>
           <span className={styles.actionText}>
-            Draf tersimpan: <b>{formatBytes(draftBytes)}</b>
+            {t("Draf tersimpan:")} <b>{formatBytes(draftBytes)}</b>
           </span>
           <button
             type="button"
@@ -128,12 +120,12 @@ export default function ChatPage({
             disabled={draftBytes === 0}
           >
             <Eraser size={14} strokeWidth={1.9} />
-            Hapus draf
+            {t("Hapus draf")}
           </button>
         </div>
         {cleared ? (
           <p className={styles.inlineNote} role="status">
-            Draf chat dihapus dari perangkat ini.
+            {t("Draf chat dihapus dari perangkat ini.")}
           </p>
         ) : null}
       </Section>
@@ -174,7 +166,7 @@ export default function ChatPage({
       >
         <p className={styles.shortcuts}>
           <Keyboard size={15} strokeWidth={1.8} aria-hidden="true" />
-          <span>Pintasan berlaku selama kursor berada di kotak pesan.</span>
+          <span>{t("Pintasan berlaku selama kursor berada di kotak pesan.")}</span>
         </p>
         <div className={styles.divider} />
         <ul className={styles.shortcutList}>
@@ -187,7 +179,7 @@ export default function ChatPage({
                   </kbd>
                 ))}
               </span>
-              <span className={styles.shortcutAction}>{shortcut.action}</span>
+              <span className={styles.shortcutAction}>{t(shortcut.action)}</span>
             </li>
           ))}
         </ul>
@@ -205,12 +197,12 @@ export default function ChatPage({
             onClick={resetChatPreferences}
           >
             <RotateCcw size={14} strokeWidth={1.9} aria-hidden="true" />
-            Kembalikan ke bawaan
+            {t("Kembalikan ke bawaan")}
           </button>
         </div>
         {resetNotice ? (
           <p className={styles.notice} role="status">
-            Pengaturan chat dikembalikan ke bawaan.
+            {t("Pengaturan chat dikembalikan ke bawaan.")}
           </p>
         ) : null}
       </Section>

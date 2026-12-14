@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { mapAuthError } from "../_lib/auth";
 import { getSupabase, supabaseConfigured } from "@/lib/supabase/client";
+import { useTranslate } from "@/lib/i18n";
 
 export type AuthMode = "masuk" | "daftar" | "lupa";
 
@@ -54,6 +55,7 @@ export default function AuthForm({
   as = "h2",
   onAuthenticated,
 }: AuthFormProps) {
+  const t = useTranslate();
   const [mode, setMode] = useState<AuthMode>(initialMode);
   const [completed, setCompleted] = useState<"daftar" | "lupa" | null>(null);
   const [name, setName] = useState("");
@@ -65,15 +67,19 @@ export default function AuthForm({
   const [notice, setNotice] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
-  const copy = COPY[mode];
+  const copy = {
+    title: t(COPY[mode].title),
+    subtitle: t(COPY[mode].subtitle),
+    submit: t(COPY[mode].submit),
+  };
   const Heading = as;
   const isSignUp = mode === "daftar";
   const isReset = mode === "lupa";
   const headingText =
     completed === "daftar"
-      ? "Cek email kamu"
+      ? t("Cek email kamu")
       : completed === "lupa"
-        ? "Tautan atur ulang dikirim"
+        ? t("Tautan atur ulang dikirim")
         : copy.title;
 
   const switchMode = (next: AuthMode) => {
@@ -104,8 +110,7 @@ export default function AuthForm({
     }
     if (isSignUp && confirm !== password) {
       next.confirm = "Ulangi kata sandi dengan benar.";
-    }
-    return next;
+    }    return next;
   };
 
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -191,7 +196,7 @@ export default function AuthForm({
         id={`${idPrefix}-${key}-error`}
         className="text-[12px] text-red-500 dark:text-red-400"
       >
-        {errors[key]}
+        {t(errors[key])}
       </p>
     ) : null;
 
@@ -209,15 +214,19 @@ export default function AuthForm({
         </Heading>
         <p className="mt-1.5 text-[13.5px] leading-relaxed text-[var(--app-muted)]">
           {completed === "daftar"
-            ? `Kami mengirim tautan konfirmasi ke ${email.trim()}. Buka tautan itu, lalu masuk kembali.`
-            : `Jika ${email.trim()} terdaftar, kamu akan menerima email berisi tautan untuk membuat kata sandi baru.`}
+            ? `${t("Kami mengirim tautan konfirmasi ke")} ${email.trim()}. ${t(
+                "Buka tautan itu, lalu masuk kembali.",
+              )}`
+            : `${t("Jika")} ${email.trim()} ${t(
+                "terdaftar, kamu akan menerima email berisi tautan untuk membuat kata sandi baru.",
+              )}`}
         </p>
         <Button
           type="button"
           onClick={() => switchMode("masuk")}
           className="mt-6 h-10 w-full rounded-lg bg-[var(--app-contrast)] text-[13.5px] font-medium text-[var(--app-contrast-text)] hover:opacity-90"
         >
-          Kembali ke masuk
+          {t("Kembali ke masuk")}
         </Button>
       </div>
     );
@@ -237,8 +246,9 @@ export default function AuthForm({
 
       {!supabaseConfigured ? (
         <p className="mt-4 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[12px] leading-relaxed text-amber-700 dark:text-amber-300">
-          Supabase belum dikonfigurasi di lingkungan ini. Isi kredensial di
-          .env.local untuk mengaktifkan autentikasi.
+          {t(
+            "Supabase belum dikonfigurasi di lingkungan ini. Isi kredensial di .env.local untuk mengaktifkan autentikasi.",
+          )}
         </p>
       ) : null}
 
@@ -249,7 +259,7 @@ export default function AuthForm({
               htmlFor={`${idPrefix}-name`}
               className="text-[13px] text-[var(--app-text-soft)]"
             >
-              Nama
+              {t("Nama")}
             </Label>
             <Input
               id={`${idPrefix}-name`}
@@ -258,7 +268,7 @@ export default function AuthForm({
               maxLength={80}
               disabled={pending}
               className={fieldClass}
-              placeholder="Nama lengkap"
+              placeholder={t("Nama lengkap")}
               value={name}
               onChange={(event) => setName(event.target.value)}
               aria-invalid={errors.name ? true : undefined}
@@ -304,7 +314,7 @@ export default function AuthForm({
                 htmlFor={`${idPrefix}-password`}
                 className="text-[13px] text-[var(--app-text-soft)]"
               >
-                Kata sandi
+                {t("Kata sandi")}
               </Label>
               <button
                 type="button"
@@ -312,7 +322,7 @@ export default function AuthForm({
                 aria-pressed={showPassword}
                 onClick={() => setShowPassword((value) => !value)}
               >
-                {showPassword ? "Sembunyikan" : "Tampilkan"}
+                {showPassword ? t("Sembunyikan") : t("Tampilkan")}
               </button>
             </div>
             <Input
@@ -324,7 +334,7 @@ export default function AuthForm({
               disabled={pending}
               className={fieldClass}
               placeholder={
-                isSignUp ? "Minimal 8 karakter" : "Kata sandi kamu"
+                isSignUp ? t("Minimal 8 karakter") : t("Kata sandi kamu")
               }
               value={password}
               onChange={(event) => setPassword(event.target.value)}
@@ -343,7 +353,9 @@ export default function AuthForm({
                 id={`${idPrefix}-password-hint`}
                 className="text-[11.5px] leading-relaxed text-[var(--app-muted)]"
               >
-                Minimal 8 karakter. Gunakan kombinasi huruf, angka, dan simbol.
+                {t(
+                  "Minimal 8 karakter. Gunakan kombinasi huruf, angka, dan simbol.",
+                )}
               </p>
             ) : null}
             {mode === "masuk" ? (
@@ -353,7 +365,7 @@ export default function AuthForm({
                   onClick={() => switchMode("lupa")}
                   className="text-[12px] font-medium text-[var(--app-text-soft)] underline underline-offset-4 hover:text-[var(--app-text)]"
                 >
-                  Lupa kata sandi?
+                  {t("Lupa kata sandi?")}
                 </button>
               </div>
             ) : null}
@@ -366,7 +378,7 @@ export default function AuthForm({
               htmlFor={`${idPrefix}-confirm`}
               className="text-[13px] text-[var(--app-text-soft)]"
             >
-              Ulangi kata sandi
+              {t("Ulangi kata sandi")}
             </Label>
             <Input
               id={`${idPrefix}-confirm`}
@@ -376,7 +388,7 @@ export default function AuthForm({
               maxLength={72}
               disabled={pending}
               className={fieldClass}
-              placeholder="Ketik ulang kata sandi"
+              placeholder={t("Ketik ulang kata sandi")}
               value={confirm}
               onChange={(event) => setConfirm(event.target.value)}
               aria-invalid={errors.confirm ? true : undefined}
@@ -394,7 +406,7 @@ export default function AuthForm({
           aria-busy={pending}
           className="mt-1 h-10 w-full rounded-lg bg-[var(--app-contrast)] text-[13.5px] font-medium text-[var(--app-contrast-text)] hover:opacity-90 disabled:opacity-60"
         >
-          {pending ? "Memproses..." : copy.submit}
+          {pending ? t("Memproses...") : copy.submit}
         </Button>
       </form>
 
@@ -403,42 +415,42 @@ export default function AuthForm({
           role="alert"
           className="mt-4 rounded-lg border border-[var(--app-line-strong)] bg-[var(--app-hover)] px-3 py-2 text-[12.5px] leading-relaxed text-[var(--app-text-soft)]"
         >
-          {notice}
+          {t(notice)}
         </p>
       ) : null}
 
       <p className="mt-5 text-center text-[13px] text-[var(--app-muted)]">
         {isReset ? (
           <>
-            Ingat kata sandi?{" "}
+            {t("Ingat kata sandi?")}{" "}
             <button
               type="button"
               onClick={() => switchMode("masuk")}
               className="font-medium text-[var(--app-text)] underline underline-offset-4 hover:opacity-75"
             >
-              Masuk
+              {t("Masuk")}
             </button>
           </>
         ) : isSignUp ? (
           <>
-            Sudah punya akun?{" "}
+            {t("Sudah punya akun?")}{" "}
             <button
               type="button"
               onClick={() => switchMode("masuk")}
               className="font-medium text-[var(--app-text)] underline underline-offset-4 hover:opacity-75"
             >
-              Masuk
+              {t("Masuk")}
             </button>
           </>
         ) : (
           <>
-            Belum punya akun?{" "}
+            {t("Belum punya akun?")}{" "}
             <button
               type="button"
               onClick={() => switchMode("daftar")}
               className="font-medium text-[var(--app-text)] underline underline-offset-4 hover:opacity-75"
             >
-              Daftar
+              {t("Daftar")}
             </button>
           </>
         )}
@@ -452,8 +464,9 @@ export default function AuthForm({
           className="mt-[2px] flex-none"
         />
         <span>
-          Kata sandi dikirim langsung ke Supabase Auth lewat HTTPS dan tidak
-          disimpan di aplikasi ini.
+          {t(
+            "Kata sandi dikirim langsung ke Supabase Auth lewat HTTPS dan tidak disimpan di aplikasi ini.",
+          )}
         </span>
       </p>
     </>

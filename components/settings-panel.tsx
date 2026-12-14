@@ -6,6 +6,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { useTranslate } from "../lib/i18n";
 import {
   Bot,
   Bell,
@@ -126,6 +127,7 @@ export default function SettingsPanel({
   onResetPreferences,
 }: SettingsPanelProps) {
   const preferences = useAppPreferences();
+  const t = useTranslate();
   const [page, setPage] = useState<SettingsPageId>("tampilan");
   const [notice, setNotice] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
@@ -190,28 +192,28 @@ export default function SettingsPanel({
     link.download = "brekverse-preferensi.json";
     link.click();
     URL.revokeObjectURL(url);
-    setNotice("Preferensi diekspor sebagai berkas JSON.");
+    setNotice(t("Preferensi diekspor sebagai berkas JSON."));
     setConfirmReset(false);
   };
 
   const reset = () => {
     if (!confirmReset) {
       setConfirmReset(true);
-      setNotice("Klik sekali lagi untuk mengembalikan semua preferensi.");
+      setNotice(t("Klik sekali lagi untuk mengembalikan semua preferensi."));
       return;
     }
     onResetPreferences();
     writeSidebarCollapsed(false);
     clearChatDraft();
     setConfirmReset(false);
-    setNotice("Semua preferensi dikembalikan ke bawaan.");
+    setNotice(t("Semua preferensi dikembalikan ke bawaan."));
   };
 
   return (
     <div className={styles.page} ref={pageRef}>
       <div className={styles.layout}>
-        <nav className={styles.sideNav} aria-label="Halaman pengaturan">
-          <span className={styles.sideNavTitle}>Pengaturan</span>
+        <nav className={styles.sideNav} aria-label={t("Halaman pengaturan")}>
+          <span className={styles.sideNavTitle}>{t("Pengaturan")}</span>
           <ul className="m-0 flex list-none flex-row gap-1 overflow-x-auto p-0 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden min-[901px]:flex-col min-[901px]:gap-px min-[901px]:overflow-visible min-[901px]:pb-0">
             {PAGES.map((item) => {
               const Icon = item.icon;
@@ -225,14 +227,14 @@ export default function SettingsPanel({
                     onClick={() => selectPage(item.id)}
                   >
                     <Icon size={15} strokeWidth={1.8} aria-hidden="true" />
-                    <span>{item.label}</span>
+                    <span>{t(item.label)}</span>
                   </button>
                 </li>
               );
             })}
           </ul>
           <p className={styles.sideNavFoot}>
-            Pilihan tersimpan otomatis di perangkat ini.
+            {t("Pilihan tersimpan otomatis di perangkat ini.")}
           </p>
         </nav>
 

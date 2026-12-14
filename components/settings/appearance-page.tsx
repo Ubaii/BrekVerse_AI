@@ -3,6 +3,7 @@
 import { Check, Monitor, Moon, Sun, type LucideIcon } from "lucide-react";
 import { updatePreferences, type AppPreferences, type ThemeMode } from "../../lib/preferences";
 import { writeSidebarCollapsed } from "../../lib/sidebar-preference";
+import { useTranslate } from "../../lib/i18n";
 import {
   PageHeader,
   Row,
@@ -40,12 +41,13 @@ export default function AppearancePage({
   systemDark: boolean;
   sidebarCollapsed: boolean;
 }) {
+  const t = useTranslate();
   const themeSummary =
     preferences.theme === "light"
-      ? "Terang dipakai di semua halaman."
+      ? t("Terang dipakai di semua halaman.")
       : preferences.theme === "dark"
-        ? "Gelap dipakai di semua halaman."
-        : `Mengikuti perangkat: ${systemDark ? "Gelap" : "Terang"}.`;
+        ? t("Gelap dipakai di semua halaman.")
+        : t(`Mengikuti perangkat: ${systemDark ? "Gelap" : "Terang"}.`);
 
   return (
     <>
@@ -59,7 +61,7 @@ export default function AppearancePage({
         title="Tema"
         description="Pilih tampilan yang paling nyaman untuk matamu."
       >
-        <div className={styles.themeGroup} role="radiogroup" aria-label="Tema">
+        <div className={styles.themeGroup} role="radiogroup" aria-label={t("Tema")}>
           {THEMES.map((theme) => {
             const Icon = theme.icon;
             const active = preferences.theme === theme.value;
@@ -93,7 +95,7 @@ export default function AppearancePage({
                 </span>
                 <span className={styles.themeLabel}>
                   <Icon size={14} strokeWidth={1.8} aria-hidden="true" />
-                  <span>{theme.label}</span>
+                  <span>{t(theme.label)}</span>
                   <Check
                     className={styles.themeCheck}
                     size={14}
@@ -127,12 +129,12 @@ export default function AppearancePage({
           />
         </Row>
         <div className={styles.preview}>
-          <span className={styles.previewLabel}>Pratinjau</span>
+          <span className={styles.previewLabel}>{t("Pratinjau")}</span>
           <p
             className={styles.previewBubble}
             style={{ fontSize: CHAT_SIZE_PX[preferences.chatTextSize] }}
           >
-            Teks percakapan akan tampil sebesar ini.
+            {t("Teks percakapan akan tampil sebesar ini.")}
           </p>
         </div>
       </Section>

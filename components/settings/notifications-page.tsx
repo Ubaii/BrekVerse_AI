@@ -4,6 +4,7 @@ import { useState, useSyncExternalStore } from "react";
 import { Bell, BellOff, BellRing } from "lucide-react";
 import { PageHeader, Section } from "./settings-shared";
 import { settingsStyles as styles } from "./settings-classes";
+import { useTranslate } from "../../lib/i18n";
 
 type PermissionStatus = "checking" | "unsupported" | NotificationPermission;
 
@@ -34,6 +35,7 @@ const PERMISSION_LABELS: Record<Exclude<PermissionStatus, "checking">, string> =
   };
 
 export default function NotificationsPage() {
+  const t = useTranslate();
   const permission = useSyncExternalStore(
     subscribePermission,
     getPermission,
@@ -62,8 +64,8 @@ export default function NotificationsPage() {
   const sendTestNotification = () => {
     if (permission !== "granted" || !("Notification" in window)) return;
     try {
-      new window.Notification("Notifikasi BrekVerse AI", {
-        body: "Notifikasi browser berhasil ditampilkan.",
+      new window.Notification(t("Notifikasi BrekVerse AI"), {
+        body: t("Notifikasi browser berhasil ditampilkan."),
       });
       setNotice("Notifikasi uji berhasil dikirim ke browser.");
     } catch {
@@ -100,20 +102,20 @@ export default function NotificationsPage() {
             <Icon size={17} strokeWidth={1.7} aria-hidden="true" />
           </span>
           <div className={styles.rowText}>
-            <span className={styles.rowTitle}>Notifikasi browser</span>
+            <span className={styles.rowTitle}>{t("Notifikasi browser")}</span>
             <span className={styles.rowDesc}>
               {permission === "granted"
-                ? "Browser mengizinkan aplikasi menampilkan notifikasi."
+                ? t("Browser mengizinkan aplikasi menampilkan notifikasi.")
                 : permission === "denied"
-                  ? "Ubah izin melalui pengaturan situs di browser."
+                  ? t("Ubah izin melalui pengaturan situs di browser.")
                   : permission === "unsupported"
-                    ? "Browser ini tidak menyediakan Notifications API."
-                    : "Status izin sedang diperiksa."}
+                    ? t("Browser ini tidak menyediakan Notifications API.")
+                    : t("Status izin sedang diperiksa.")}
             </span>
           </div>
           {permission !== "checking" ? (
             <span className={styles.badge}>
-              {PERMISSION_LABELS[permission]}
+              {t(PERMISSION_LABELS[permission])}
             </span>
           ) : null}
         </div>
@@ -128,7 +130,7 @@ export default function NotificationsPage() {
               aria-busy={pending}
             >
               <Bell size={14} strokeWidth={1.9} aria-hidden="true" />
-              {pending ? "Meminta izin..." : "Minta izin notifikasi"}
+              {pending ? t("Meminta izin...") : t("Minta izin notifikasi")}
             </button>
           ) : null}
           {permission === "granted" ? (
@@ -138,13 +140,13 @@ export default function NotificationsPage() {
               onClick={sendTestNotification}
             >
               <BellRing size={14} strokeWidth={1.9} aria-hidden="true" />
-              Kirim notifikasi uji
+              {t("Kirim notifikasi uji")}
             </button>
           ) : null}
         </div>
         {notice ? (
           <p className={styles.notice} role="status">
-            {notice}
+            {t(notice)}
           </p>
         ) : null}
       </Section>

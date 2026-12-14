@@ -197,6 +197,16 @@ html[data-underline-links="true"] a {
   }
 }
 
+@keyframes brexa-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
 /* Toggle "Kurangi animasi" dari Pengaturan */
 .reduce-motion *,
 .reduce-motion *::before,

@@ -7,8 +7,10 @@ import { signOutCurrentUser, useAuthUser } from "../../app/login/_lib/auth";
 import { supabaseConfigured } from "../../lib/supabase/client";
 import { PageHeader, Section } from "./settings-shared";
 import { settingsStyles as styles } from "./settings-classes";
+import { useTranslate } from "../../lib/i18n";
 
 export default function AccountPage() {
+  const t = useTranslate();
   const { ready, user } = useAuthUser();
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -57,23 +59,23 @@ export default function AccountPage() {
           <div className={styles.rowText}>
             <span className={styles.rowTitle}>
               {!ready
-                ? "Memeriksa sesi..."
+                ? t("Memeriksa sesi...")
                 : user
-                  ? name ?? "Akun aktif"
-                  : "Belum masuk"}
+                  ? name ?? t("Akun aktif")
+                  : t("Belum masuk")}
             </span>
             <span className={styles.rowDesc}>
               {!supabaseConfigured
-                ? "Supabase belum dikonfigurasi di lingkungan ini."
+                ? t("Supabase belum dikonfigurasi di lingkungan ini.")
                 : user
-                  ? user.email ?? "Email tidak tersedia"
-                  : "Masuk untuk menggunakan akun BrekVerse AI."}
+                  ? user.email ?? t("Email tidak tersedia")
+                  : t("Masuk untuk menggunakan akun BrekVerse AI.")}
             </span>
           </div>
           {user ? (
             <span className={`${styles.badge} ${styles.badgeOk}`}>
               <Check size={12} strokeWidth={2.4} aria-hidden="true" />
-              Aktif
+              {t("Aktif")}
             </span>
           ) : null}
         </div>
@@ -88,18 +90,18 @@ export default function AccountPage() {
               aria-busy={pending}
             >
               <LogOut size={14} strokeWidth={1.9} aria-hidden="true" />
-              {pending ? "Mengakhiri sesi..." : "Keluar dari akun"}
+              {pending ? t("Mengakhiri sesi...") : t("Keluar dari akun")}
             </button>
           ) : (
             <Link href="/login" className={styles.actionBtn}>
               <LogIn size={14} strokeWidth={1.9} aria-hidden="true" />
-              Masuk
+              {t("Masuk")}
             </Link>
           )}
         </div>
         {notice ? (
           <p className={styles.notice} role="status">
-            {notice}
+            {t(notice)}
           </p>
         ) : null}
       </Section>
@@ -113,15 +115,17 @@ export default function AccountPage() {
           <li>
             <ShieldCheck size={14} strokeWidth={1.8} aria-hidden="true" />
             <span>
-              Autentikasi dikelola Supabase Auth; aplikasi tidak menyimpan kata
-              sandi akun.
+              {t(
+                "Autentikasi dikelola Supabase Auth; aplikasi tidak menyimpan kata sandi akun.",
+              )}
             </span>
           </li>
           <li>
             <ShieldCheck size={14} strokeWidth={1.8} aria-hidden="true" />
             <span>
-              Sesi tetap tersimpan di browser ini sampai kamu keluar atau sesi
-              berakhir.
+              {t(
+                "Sesi tetap tersimpan di browser ini sampai kamu keluar atau sesi berakhir.",
+              )}
             </span>
           </li>
         </ul>

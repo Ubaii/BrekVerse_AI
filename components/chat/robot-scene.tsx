@@ -1,10 +1,17 @@
 "use client";
 
-import { useEffect, useRef, type MutableRefObject } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type MutableRefObject,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import type { RobotMotion, RobotSize } from "../../lib/preferences";
+import { useTranslate } from "../../lib/i18n";
 
 export type RobotEmotion =
   | "neutral"
@@ -21,6 +28,7 @@ export type RobotIntent =
   | "attachment"
   | "explain"
   | "greeting"
+  | "drag"
   | "laugh"
   | "pout";
 
@@ -35,6 +43,7 @@ type Props = {
   size: RobotSize;
   motion: RobotMotion;
   onTap: (target: RobotTapTarget) => void;
+  onDrag: (target: ScreenPoint | null) => void;
   speechRef: MutableRefObject<HTMLParagraphElement | null>;
 };
 
@@ -186,11 +195,23 @@ export default function RobotScene({
   size,
   motion,
   onTap,
+  onDrag,
   speechRef,
 }: Props) {
+  const t = useTranslate();
   const mountRef = useRef<HTMLDivElement>(null);
   const hitTargetRef = useRef<HTMLButtonElement>(null);
   const hitTestRef = useRef<((x: number, y: number) => void) | null>(null);
+  const dragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    offsetX: number;
+    offsetY: number;
+    moved: boolean;
+  } | null>(null);
+  const suppressClickRef = useRef(false);
+  const [isDragging, setIsDragging] = useState(false);
   const live = useRef({ emotion, speaking, intent, target, size, motion, onTap });
 
   useEffect(() => {
@@ -537,6 +558,12 @@ export default function RobotScene({
             : currentIntent === "greeting"
               ? 2.1
               : 3.3) * calmFactor;
+      } else if (currentIntent === "drag") {
+        if (anchor) toWorld(anchor, desired);
+        else desired.copy(flightPosition);
+        desired.x = clamp(desired.x, -maxX, maxX);
+        desired.y = clamp(desired.y, -maxY, maxY);
+        speed = 7.5;
       } else if (currentIntent === "laugh" || currentIntent === "pout") {
         desired.copy(flightPosition);
         speed = 1.5 * calmFactor;
@@ -749,6 +776,61 @@ export default function RobotScene({
     };
   }, [speechRef]);
 
+  const onPointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (!event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) {
+      return;
+    }
+
+    const rect = event.currentTarget.getBoundingClientRect();
+    dragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      offsetX: event.clientX - (rect.left + rect.width / 2),
+      offsetY: event.clientY - (rect.top + rect.height / 2),
+      moved: false,
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const onPointerMove = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+
+    if (!drag.moved) {
+      const distance = Math.hypot(
+        event.clientX - drag.startX,
+        event.clientY - drag.startY,
+      );
+      if (distance < 4) return;
+      drag.moved = true;
+      setIsDragging(true);
+    }
+
+    onDrag({
+      x: (event.clientX - drag.offsetX) / Math.max(window.innerWidth, 1),
+      y: (event.clientY - drag.offsetY) / Math.max(window.innerHeight, 1),
+    });
+  };
+
+  const onPointerEnd = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    if (drag.moved) {
+      onDrag(null);
+      setIsDragging(false);
+      suppressClickRef.current = true;
+      window.setTimeout(() => {
+        suppressClickRef.current = false;
+      }, 0);
+    }
+    dragRef.current = null;
+  };
+
   return (
     <div
       ref={mountRef}
@@ -757,10 +839,14 @@ export default function RobotScene({
       <button
         ref={hitTargetRef}
         type="button"
-        aria-label="Sentuh Brexa untuk melihat reaksinya"
-        onPointerDown={(event) => event.stopPropagation()}
+        aria-label={t("Geser Brexa dengan mouse, atau sentuh untuk melihat reaksinya")}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerEnd}
+        onPointerCancel={onPointerEnd}
         onClick={(event) => {
           event.stopPropagation();
+          if (suppressClickRef.current) return;
           hitTestRef.current?.(event.clientX, event.clientY);
         }}
         style={{
@@ -771,7 +857,8 @@ export default function RobotScene({
           background: "transparent",
           opacity: 0,
           pointerEvents: "auto",
-          touchAction: "manipulation",
+          cursor: isDragging ? "grabbing" : "grab",
+          touchAction: "none",
         }}
       />
     </div>

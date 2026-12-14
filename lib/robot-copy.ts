@@ -29,25 +29,35 @@ export const HOVER_LINES: Record<string, string> = {
   login: "Ini tombol Masuk atau daftar. Mau bikin akun dulu?",
 };
 
+
 export const DETAIL_LINES: Record<string, string> = {
-  chat: "Di sini kamu bisa berinteraksi dengan agent BrekVerse untuk bertanya, merangkum dokumen, menyusun rencana belajar, dan mengelola tugas. Setiap tindakan yang mengirim atau mengubah data memerlukan persetujuanmu. Saat ini, balasan AI belum aktif karena backend agent dan 9Router belum terhubung, sehingga pesan hanya tampil di layar dan belum tersimpan.",
+  chat: "Ruang utama untuk berinteraksi dengan agent BrekVerse, mulai dari bertanya, memahami materi, merangkum dokumen, hingga menyusun rencana belajar. Saat ini fitur chat belum terhubung ke backend AI, sehingga pesan belum diproses atau disimpan.",
+
   newchat:
-    "Di sini kamu bisa memulai percakapan baru tanpa menghapus riwayat chat sebelumnya. gunakan fitur ini saat ingin membahasa topik berbeda agar setiap percakapan tetap terorganisir.",
+    "Membuka ruang chat kosong. Pesan hanya tampil selama halaman ini terbuka dan tidak tersimpan sebagai riwayat.",
+
   dashboard:
-    "Dashboard menampilkan ringkasan aktivitasmu, mulai dari tugas terdekat, jadwal hari ini, hingga statistik produktivitas. Saat ini, data belum tersedia karena backend belum terhubung.",
+    "Menampilkan ringkasan aktivitas akademik, seperti deadline tugas, jadwal kuliah, progres belajar, dan statistik produktivitas. Saat ini masih berupa kerangka karena backend belum tersedia.",
+
   tasks:
-    "Di sini kamu bisa mengelola tugas, mulai dari judul, mata kuliah, deadline, prioritas, hingga status pengerjaan. Kamu juga bisa membagi tugas besar menjadi langkah-langkah kecil agar lebih mudah diselesaikan. Saat ini, fitur penyimpanan tugas belum aktif karena backend belum tersedia.",
+    "Mengelola tugas berdasarkan mata kuliah, deadline, prioritas, dan status pengerjaan. Tugas juga dapat dipecah menjadi langkah kecil untuk memantau progres. Penyimpanan belum tersedia.",
+
   calendar:
-    "Kalender membantu mengatur jadwal kuliah, deadline tugas, dan waktu belajar dalam tampilan mingguan atau bulanan. Nantinya, kamu juga bisa menghubungkan Google Calender dengan persetujuanmu Saat ini, integrasi belum aktif.",
+    "Mengatur deadline tugas, jadwal kuliah, dan waktu belajar dalam tampilan mingguan atau bulanan. Sinkronisasi Google Calendar direncanakan dengan persetujuan pengguna.",
+
   notes:
-    "Di sini kamu bisa menyimpan catatan, rangkuman materi, dan hasil ringkasan dokumen. Catatan juga bisa dikelompokkan berdasarkan tugas atau mata kuliah agar lebih mudah ditemukan. Saat ini, fitur catatan belum aktif karena backend belum tersedia",
+    "Menyimpan rangkuman materi, hasil ringkasan dokumen, dan ide penting agar mudah ditemukan kembali. Fitur penyimpanan dan pencarian masih dalam pengembangan.",
+
   integrations:
-    "Di sini kamu bisa menghubungkan BrekVerse dengan layanan seperti Google Calender, Gmail, WhatsApp, dan Notion Setiap koneksi dan tindakan agent memerlukan persetujuan darimu. Kamu juga bisa mencabut akses kapan saja. Saat ini, integrasi belum aktif.",
+    "Menghubungkan BrekVerse dengan layanan seperti Google Calendar, Gmail, WhatsApp, dan Notion. Setiap koneksi membutuhkan izin pengguna dan dapat dicabut kapan saja. Saat ini belum ada layanan yang terhubung.",
+
   settings:
-    "Di sini kamu bisa mengatur tampilan BrekVerse, seperti tema terang dan gelap, preferensi chat, serta cara Brexa berinterksi denganmu. Kamu juga bisa mengelola privasi, data, model AI, dan integrasi layanan.",
+    "Mengatur tampilan, preferensi chat, Brexa, privasi, model AI, dan integrasi. Beberapa pengaturan masih menunggu dukungan backend.",
+
   login:
-    "Dari sini kamu masuk atau membuat akun. Akun dibutuhkan agar tugas, catatan, dan riwayat chat tersimpan atas namamu sendiri dan tidak bercampur dengan pengguna lain. Autentikasi belum tersambung ke backend, jadi form ini baru memvalidasi isian di sisi tampilan; belum ada akun sungguhan yang dibuat dan belum ada data yang dikirim.",
+    "Masuk atau buat akun untuk menyimpan tugas, catatan, dan riwayat percakapan secara pribadi. Saat ini autentikasi belum terhubung ke backend.",
 };
+
 
 export const CONTROL_HINTS: Record<string, string> = {
   attach:

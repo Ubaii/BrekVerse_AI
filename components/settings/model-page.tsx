@@ -3,6 +3,7 @@
 import { Cpu, KeyRound, ListChecks, Plug, Server, ShieldCheck } from "lucide-react";
 import { PageHeader, Section } from "./settings-shared";
 import { settingsStyles as styles } from "./settings-classes";
+import { useTranslate } from "../../lib/i18n";
 
 const REQUIREMENTS = [
   {
@@ -45,6 +46,7 @@ const STEPS = [
 ];
 
 export default function ModelPage() {
+  const t = useTranslate();
   return (
     <>
       <PageHeader
@@ -68,10 +70,10 @@ export default function ModelPage() {
                   <Icon size={17} strokeWidth={1.7} />
                 </span>
                 <div className={styles.rowText}>
-                  <span className={styles.rowTitle}>{item.title}</span>
-                  <span className={styles.rowDesc}>{item.description}</span>
+                  <span className={styles.rowTitle}>{t(item.title)}</span>
+                  <span className={styles.rowDesc}>{t(item.description)}</span>
                 </div>
-                <span className={styles.badge}>{item.status}</span>
+                <span className={styles.badge}>{t(item.status)}</span>
               </div>
             </div>
           );
@@ -87,16 +89,16 @@ export default function ModelPage() {
           {STEPS.map((step, index) => (
             <li key={step}>
               <span className={styles.stepNumber}>{index + 1}</span>
-              <span>{step}</span>
+              <span>{t(step)}</span>
             </li>
           ))}
         </ol>
         <div className={styles.divider} />
         <p className={styles.note}>
           <ListChecks size={14} strokeWidth={1.8} aria-hidden="true" />
-          Frontend tidak akan menyimpan kunci API dan tidak akan memanggil
-          penyedia model secara langsung. Semua lalu lintas model melewati
-          backend dan 9Router.
+          {t(
+            "Frontend tidak akan menyimpan kunci API dan tidak akan memanggil penyedia model secara langsung. Semua lalu lintas model melewati backend dan 9Router.",
+          )}
         </p>
       </Section>
     </>

@@ -2,15 +2,16 @@
 
 import { useSyncExternalStore } from "react";
 import { CalendarDays, Languages, MapPin } from "lucide-react";
-import { PageHeader, Section } from "./settings-shared";
+import { updatePreferences, useAppPreferences } from "../../lib/preferences";
+import { useTranslate } from "../../lib/i18n";
+import { PageHeader, Section, Segmented } from "./settings-shared";
 import { settingsStyles as styles } from "./settings-classes";
 
-function getRegionSnapshot() {
-  const timeZone =
-    Intl.DateTimeFormat().resolvedOptions().timeZone || "Tidak tersedia";
-  const today = new Intl.DateTimeFormat("id-ID", {
+function getRegionSnapshot(locale: string) {
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone ?? "";
+  const today = new Intl.DateTimeFormat(locale, {
     dateStyle: "full",
-    timeZone: timeZone === "Tidak tersedia" ? undefined : timeZone,
+    timeZone: timeZone || undefined,
   }).format(new Date());
   return `${timeZone}\n${today}`;
 }
@@ -25,52 +26,70 @@ function subscribeRegion(onChange: () => void) {
 }
 
 export default function LanguageRegionPage() {
+  const preferences = useAppPreferences();
+  const t = useTranslate();
+  const locale = preferences.language === "en" ? "en-US" : "id-ID";
   const region = useSyncExternalStore(
     subscribeRegion,
-    getRegionSnapshot,
-    () => "Memeriksa perangkat...\n"
+    () => getRegionSnapshot(locale),
+    () => `${t("Memeriksa perangkat...")}\n`
   );
   const [timeZone, today] = region.split("\n");
 
   return (
     <>
       <PageHeader
-        title="Bahasa & wilayah"
-        description="Bahasa antarmuka dan format wilayah yang tersedia saat ini."
-        badge="Indonesia"
+        title={t("Bahasa & wilayah")}
+        description={t(
+          "Bahasa antarmuka dan format wilayah yang tersedia saat ini."
+        )}
+        badge={preferences.language === "en" ? "English" : "Indonesia"}
       />
 
       <Section
         id="settings-language-interface"
-        title="Bahasa antarmuka"
-        description="Aplikasi saat ini menggunakan Bahasa Indonesia."
+        title={t("Bahasa antarmuka")}
+        description={t("Pilih bahasa yang dipakai di antarmuka.")}
       >
         <div className={styles.statusRow}>
           <span className={styles.statusIcon}>
             <Languages size={17} strokeWidth={1.7} aria-hidden="true" />
           </span>
           <div className={styles.rowText}>
-            <span className={styles.rowTitle}>Bahasa Indonesia</span>
+            <span className={styles.rowTitle}>{t("Bahasa antarmuka")}</span>
             <span className={styles.rowDesc}>
-              Terjemahan ke bahasa lain belum tersedia.
+              {preferences.language === "en" ? "English" : "Bahasa Indonesia"}
             </span>
           </div>
-          <span className={`${styles.badge} ${styles.badgeOk}`}>Aktif</span>
+          <Segmented
+            name="interface-language"
+            label={t("Bahasa antarmuka")}
+            value={preferences.language}
+            options={[
+              { value: "id", label: t("Bahasa Indonesia") },
+              { value: "en", label: t("English (Inggris)") },
+            ]}
+            onChange={(language) => updatePreferences({ language })}
+          />
         </div>
       </Section>
 
       <Section
         id="settings-language-region"
-        title="Wilayah & waktu"
-        description="Informasi format tanggal mengikuti locale Indonesia dan zona waktu perangkat."
+        title={t("Wilayah & waktu")}
+        description={t(
+          "Format tanggal mengikuti bahasa antarmuka dan zona waktu perangkat."
+        )}
       >
         <div className={styles.statusRow}>
           <span className={styles.statusIcon}>
             <MapPin size={17} strokeWidth={1.7} aria-hidden="true" />
           </span>
           <div className={styles.rowText}>
-            <span className={styles.rowTitle}>Zona waktu perangkat</span>
-            <span className={styles.rowDesc}>{timeZone}</span>
+            <span className={styles.rowTitle}>{t("Zona waktu perangkat")}</span>
+            <span className={styles.rowDesc}>
+              {timeZone || t("Tidak tersedia")}
+            </span>
           </div>
         </div>
         <div className={styles.divider} />
@@ -79,9 +98,9 @@ export default function LanguageRegionPage() {
             <CalendarDays size={17} strokeWidth={1.7} aria-hidden="true" />
           </span>
           <div className={styles.rowText}>
-            <span className={styles.rowTitle}>Contoh format tanggal</span>
+            <span className={styles.rowTitle}>{t("Contoh format tanggal")}</span>
             <span className={styles.rowDesc}>
-              {today || "Menyiapkan contoh tanggal..."}
+              {today || t("Menyiapkan contoh tanggal...")}
             </span>
           </div>
         </div>

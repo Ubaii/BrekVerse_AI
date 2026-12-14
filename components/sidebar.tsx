@@ -20,6 +20,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import { useTranslate } from "../lib/i18n";
 
 import { useIsMobile } from "../hooks/use-mobile";
 import {
@@ -166,6 +167,7 @@ export default function Sidebar({
   mobileOpen,
 }: SidebarProps) {
   const isMobile = useIsMobile();
+  const t = useTranslate();
 
   const storedCollapsed = useSyncExternalStore(
     subscribeSidebarPreference,
@@ -214,7 +216,7 @@ export default function Sidebar({
       className={sidebarStyles.sidebar}
       data-collapsed={collapsed}
       data-mobile-open={mobileOpen}
-      aria-label="Navigasi utama"
+      aria-label={t("Navigasi utama")}
     >
       {/* Header / Logo */}
       <div className={sidebarStyles.top}>
@@ -222,8 +224,8 @@ export default function Sidebar({
           <button
             className={sidebarStyles.logoBtn}
             onClick={toggleCollapsed}
-            aria-label="Buka sidebar"
-            title="Buka sidebar"
+            aria-label={t("Buka sidebar")}
+            title={t("Buka sidebar")}
           >
             <Logo src={logoSrc} size={30} />
 
@@ -242,8 +244,8 @@ export default function Sidebar({
             <button
               className={sidebarStyles.collapseBtn}
               onClick={toggleCollapsed}
-              aria-label="Tutup sidebar"
-              title="Tutup sidebar"
+              aria-label={t("Tutup sidebar")}
+              title={t("Tutup sidebar")}
             >
               <PanelLeft size={18} strokeWidth={1.7} />
             </button>
@@ -255,8 +257,8 @@ export default function Sidebar({
       <button
         className={sidebarStyles.newChat}
         onClick={onNewChat}
-        aria-label="Chat baru"
-        title={collapsed ? "Chat baru" : undefined}
+        aria-label={t("Chat baru")}
+        title={collapsed ? t("Chat baru") : undefined}
         onMouseEnter={(event) =>
           onPreview("newchat", event.currentTarget.getBoundingClientRect())
         }
@@ -267,12 +269,12 @@ export default function Sidebar({
         onBlur={() => onPreview(null)}
       >
         <Plus size={17} strokeWidth={1.7} />
-        <span className={collapsed ? "hidden" : ""}>Chat baru</span>
+        <span className={collapsed ? "hidden" : ""}>{t("Chat baru")}</span>
       </button>
 
       {/* Navigation */}
       <nav className={sidebarStyles.nav}>
-        <p className={sidebarStyles.sectionLabel}>Workspace</p>
+        <p className={sidebarStyles.sectionLabel}>{t("Workspace")}</p>
 
         <ul className={sidebarStyles.list}>
           {NAV_ITEMS.map((item) => (
@@ -280,8 +282,8 @@ export default function Sidebar({
               <button
                 className={sidebarStyles.item}
                 aria-current={active === item.id ? "page" : undefined}
-                aria-label={item.label}
-                title={collapsed ? item.label : undefined}
+                aria-label={t(item.label)}
+                title={collapsed ? t(item.label) : undefined}
                 onMouseEnter={(event) =>
                   onPreview(
                     item.id,
@@ -305,7 +307,7 @@ export default function Sidebar({
                     collapsed ? "hidden" : sidebarStyles.label
                   }
                 >
-                  {item.label}
+                  {t(item.label)}
                 </span>
               </button>
             </li>
@@ -339,8 +341,8 @@ export default function Sidebar({
               type="button"
               className={sidebarStyles.signOut}
               onClick={onSignOut}
-              aria-label="Keluar dari akun"
-              title={collapsed ? "Keluar" : undefined}
+              aria-label={t("Keluar dari akun")}
+              title={collapsed ? t("Keluar") : undefined}
             >
               <LogOut
                 size={16}
@@ -353,9 +355,9 @@ export default function Sidebar({
           <button
             type="button"
             className={sidebarStyles.authBtn}
-            aria-label="Masuk atau daftar"
+            aria-label={t("Masuk atau daftar")}
             aria-haspopup="dialog"
-            title={collapsed ? "Masuk atau daftar" : undefined}
+            title={collapsed ? t("Masuk atau daftar") : undefined}
             onMouseEnter={(event) =>
               onPreview("login", event.currentTarget.getBoundingClientRect())
             }
@@ -373,7 +375,7 @@ export default function Sidebar({
                 collapsed ? "hidden" : ""
               }`}
             >
-              <b>Masuk atau daftar</b>
+              <b>{t("Masuk atau daftar")}</b>
             </span>
           </button>
         )}

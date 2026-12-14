@@ -3,6 +3,7 @@
 import { Check, CircleHelp, ShieldCheck } from "lucide-react";
 import { PageHeader, Section } from "./settings-shared";
 import { settingsStyles as styles } from "./settings-classes";
+import { useTranslate } from "../../lib/i18n";
 
 const APPROVAL_RULES = [
   "Jangan mengirim pesan atau membuat event eksternal tanpa persetujuan saat itu.",
@@ -11,6 +12,7 @@ const APPROVAL_RULES = [
 ];
 
 export default function AgentPermissionsPage() {
+  const t = useTranslate();
   return (
     <>
       <PageHeader
@@ -29,13 +31,14 @@ export default function AgentPermissionsPage() {
             <CircleHelp size={17} strokeWidth={1.7} aria-hidden="true" />
           </span>
           <div className={styles.rowText}>
-            <span className={styles.rowTitle}>Tool agent belum tersedia</span>
+            <span className={styles.rowTitle}>{t("Tool agent belum tersedia")}</span>
             <span className={styles.rowDesc}>
-              Repository ini belum memiliki backend agent atau tool eksternal.
-              Tidak ada tindakan yang bisa dijalankan dari halaman ini.
+              {t(
+                "Repository ini belum memiliki backend agent atau tool eksternal. Tidak ada tindakan yang bisa dijalankan dari halaman ini.",
+              )}
             </span>
           </div>
-          <span className={styles.badge}>Tidak aktif</span>
+          <span className={styles.badge}>{t("Tidak aktif")}</span>
         </div>
       </Section>
 
@@ -48,15 +51,16 @@ export default function AgentPermissionsPage() {
           {APPROVAL_RULES.map((rule) => (
             <li key={rule}>
               <Check size={14} strokeWidth={1.8} aria-hidden="true" />
-              <span>{rule}</span>
+              <span>{t(rule)}</span>
             </li>
           ))}
         </ul>
         <div className={styles.divider} />
         <p className={styles.note}>
           <ShieldCheck size={14} strokeWidth={1.8} aria-hidden="true" />
-          Persetujuan harus diminta saat tindakan dilakukan; pilihan di
-          frontend saja tidak cukup untuk mengamankan tool.
+          {t(
+            "Persetujuan harus diminta saat tindakan dilakukan; pilihan di frontend saja tidak cukup untuk mengamankan tool.",
+          )}
         </p>
       </Section>
     </>
