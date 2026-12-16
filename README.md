@@ -16,7 +16,13 @@ bun dev
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+You can start editing the page by modifying `src/app/page.tsx`. The page auto-updates as you edit the file.
+
+## Supabase
+
+Copy `.env.example` to `.env.local`, then set your Supabase project URL and publishable key. Restart `npm run dev` after changing environment variables. The Supabase helpers also accept the legacy `NEXT_PUBLIC_SUPABASE_ANON_KEY` name.
+
+For text chat, set `OPENROUTER_API_KEY` to your server-side OpenRouter API key. Chat requests use `openrouter/auto` by default; `OPENROUTER_MODEL` can override it. The legacy `API-KEY-OPENROUTER` variable name is also supported. The key is only used by the server route and must not use a `NEXT_PUBLIC_` prefix.
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
