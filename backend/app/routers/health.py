@@ -16,6 +16,8 @@ async def health_check(
         app_env=settings.app_env,
         supabase_configured=settings.is_supabase_configured,
         ai_gateway_configured=settings.is_ai_gateway_configured,
+        ninerouter_configured=settings.is_ninerouter_configured,
+        openrouter_configured=settings.is_openrouter_configured,
         ai_model=settings.ai_gateway_model,
         langgraph_ready=True,
         integrations_connected=0,

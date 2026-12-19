@@ -1,4 +1,4 @@
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 import httpx
 from fastapi import Depends
@@ -19,6 +19,9 @@ class AIGatewayClient(Protocol):
     ) -> str: ...
 
 
+AIProvider = Literal["openrouter", "ninerouter"]
+
+
 def _extract_message_text(content: Any) -> str:
     """Mengekstrak teks dari format string maupun array content block OpenAI/OpenRouter."""
     if isinstance(content, str):
@@ -35,8 +38,13 @@ def _extract_message_text(content: Any) -> str:
 class OpenRouterClient:
     """Klien OpenAI-compatible tanpa logika agent."""
 
-    def __init__(self, settings: Settings) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        provider: AIProvider | None = None,
+    ) -> None:
         self._settings = settings
+        self._provider = provider
 
     async def complete(
         self,
@@ -45,20 +53,40 @@ class OpenRouterClient:
         model: str | None = None,
         temperature: float = 0.2,
     ) -> str:
-        if not self._settings.is_ai_gateway_configured:
-            raise ServiceUnavailableError(
-                "AI Gateway belum dikonfigurasi. Isi NINEROUTER_BASE_URL, NINEROUTER_API_KEY, dan NINEROUTER_MODEL atau variabel OPENROUTER_*.",
-            )
+        if self._provider == "ninerouter":
+            if not self._settings.is_ninerouter_configured:
+                raise ServiceUnavailableError(
+                    "NineRouter belum dikonfigurasi. Isi NINEROUTER_BASE_URL, NINEROUTER_API_KEY, dan NINEROUTER_MODEL.",
+                )
+            base_url = self._settings.ninerouter_base_url.strip()
+            api_key = self._settings.ninerouter_api_key.strip()
+            default_model = self._settings.ninerouter_model.strip()
+        elif self._provider == "openrouter":
+            if not self._settings.is_openrouter_configured:
+                raise ServiceUnavailableError(
+                    "OpenRouter belum dikonfigurasi. Isi variabel OPENROUTER_*.",
+                )
+            base_url = self._settings.openrouter_base_url.strip()
+            api_key = self._settings.openrouter_api_key.strip()
+            default_model = self._settings.openrouter_default_model.strip()
+        else:
+            if not self._settings.is_ai_gateway_configured:
+                raise ServiceUnavailableError(
+                    "AI Gateway belum dikonfigurasi. Isi NINEROUTER_BASE_URL, NINEROUTER_API_KEY, dan NINEROUTER_MODEL atau variabel OPENROUTER_*.",
+                )
+            base_url = self._settings.ai_gateway_base_url
+            api_key = self._settings.ai_gateway_api_key
+            default_model = self._settings.ai_gateway_model
 
-        selected_model = (model or self._settings.ai_gateway_model).strip()
-        url = f"{self._settings.ai_gateway_base_url.rstrip('/')}/chat/completions"
+        selected_model = (model or default_model).strip()
+        url = f"{base_url.rstrip('/')}/chat/completions"
         headers: dict[str, str] = {
-            "Authorization": f"Bearer {self._settings.ai_gateway_api_key}",
+            "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
         }
-        if self._settings.openrouter_site_url.strip():
+        if self._provider != "ninerouter" and self._settings.openrouter_site_url.strip():
             headers["HTTP-Referer"] = self._settings.openrouter_site_url.strip()
-        if self._settings.openrouter_app_name.strip():
+        if self._provider != "ninerouter" and self._settings.openrouter_app_name.strip():
             headers["X-Title"] = self._settings.openrouter_app_name.strip()
 
         payload: dict[str, Any] = {
@@ -94,3 +122,11 @@ class OpenRouterClient:
 def get_ai_gateway(settings: Settings = Depends(get_settings)) -> AIGatewayClient:
     """Provider dependency AIGatewayClient untuk FastAPI routers."""
     return OpenRouterClient(settings)
+
+
+def create_ai_gateway(
+    settings: Settings,
+    provider: AIProvider,
+) -> AIGatewayClient:
+    """Membuat klien untuk provider yang dipilih pengguna."""
+    return OpenRouterClient(settings, provider)

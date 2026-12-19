@@ -56,6 +56,30 @@ const ENGLISH_COPY: Record<string, string> = {
     "Voice notes are only available in this session. Recordings are not sent to OpenRouter.",
   "Chat teks dikirim ke OpenRouter. Kamu bisa mencoba 5 prompt tanpa login; setelah itu masuk untuk melanjutkan. Lampiran dan voice note tetap lokal.":
     "Text chat is sent to OpenRouter. You can try 5 prompts without signing in; then sign in to continue. Attachments and voice notes stay local.",
+  "Chat teks memakai mode gateway yang dipilih. Kamu bisa mencoba 5 prompt tanpa login; setelah itu masuk untuk melanjutkan. Lampiran dan voice note tetap lokal.":
+    "Text chat uses the selected gateway. You can try 5 prompts without signing in; then sign in to continue. Attachments and voice notes stay local.",
+  "Mode chat": "Chat mode",
+  "Mode AI": "AI mode",
+  "OpenRouter Free": "OpenRouter Free",
+  Otomatis: "Automatic",
+  "Pilihan model chat": "Chat model choice",
+  "Pilihan ini tersimpan di perangkat ini dan digunakan saat mengirim chat.":
+    "This choice is saved on this device and used when sending chats.",
+  "Otomatis mengikuti gateway backend setelah masuk; untuk chat tamu, otomatis memakai OpenRouter Free.":
+    "Automatic uses the backend gateway when signed in and OpenRouter Free for guest chat.",
+  "Chat tamu memakai konfigurasi .env.local; chat setelah masuk memakai konfigurasi backend/.env. Opsi NineRouter aktif setelah URL, API key, dan model tersedia.":
+    "Guest chat uses .env.local; signed-in chat uses backend/.env. NineRouter is enabled once its URL, API key, and model are configured.",
+  "Status opsi chat tamu tidak dapat diperiksa.":
+    "Could not check guest chat options.",
+  "Pilih mode chat di halaman Model AI.":
+    "Choose a chat mode on the AI Model settings page.",
+  "Pilih gateway chat dan periksa koneksi model. Kunci API tetap disimpan di server.":
+    "Choose a chat gateway and check its connection. API keys stay on the server.",
+  "Frontend tidak menyimpan kunci API dan tidak memanggil penyedia model secara langsung. Chat setelah masuk melewati backend; chat tamu melewati route server dengan gateway yang dipilih.":
+    "The frontend does not store API keys or call model providers directly. Signed-in chat goes through the backend; guest chat uses the selected gateway through a server route.",
+  "Konfigurasi belum lengkap": "Configuration incomplete",
+  "Status NineRouter tidak dapat diperiksa.":
+    "Could not check NineRouter status.",
   "File dan foto bisa dilampirkan untuk pratinjau lokal, belum untuk dianalisis AI.":
     "Files and photos can be attached for a local preview, but cannot yet be analyzed by AI.",
   "Enter menambah baris. Ctrl + Enter mengirim pesan.":
@@ -71,6 +95,37 @@ const ENGLISH_COPY: Record<string, string> = {
     "Could not reach the chat server. Check your connection and try again.",
   "API OpenRouter belum dikonfigurasi. Isi OPENROUTER_API_KEY di .env.local.":
     "OpenRouter is not configured. Set OPENROUTER_API_KEY in .env.local.",
+  "Belum ada API key gateway. Isi OPENROUTER_API_KEY atau NINEROUTER_API_KEY di .env.local.":
+    "No AI gateway API key is configured. Set OPENROUTER_API_KEY or NINEROUTER_API_KEY in .env.local.",
+  "OpenRouter belum dikonfigurasi. Isi OPENROUTER_API_KEY di .env.local.":
+    "OpenRouter is not configured. Set OPENROUTER_API_KEY in .env.local.",
+  "NineRouter belum dikonfigurasi. Isi NINEROUTER_BASE_URL, NINEROUTER_API_KEY, dan NINEROUTER_MODEL di .env.local.":
+    "NineRouter is not configured. Set NINEROUTER_BASE_URL, NINEROUTER_API_KEY, and NINEROUTER_MODEL in .env.local.",
+  "Mode gateway AI tidak valid.": "Invalid AI gateway mode.",
+  "Gateway AI gagal memproses pesan. Coba lagi.":
+    "The AI gateway could not process the message. Try again.",
+  "Gateway AI tidak mengirim jawaban teks.":
+    "The AI gateway did not return a text response.",
+  "API key NineRouter tidak valid atau tidak diizinkan.":
+    "The NineRouter API key is invalid or not authorized.",
+  "Saldo atau batas penggunaan NineRouter tidak mencukupi.":
+    "NineRouter credits or usage limits are insufficient.",
+  "Model NineRouter tidak tersedia untuk akun ini.":
+    "The NineRouter model is unavailable for this account.",
+  "Batas permintaan NineRouter tercapai. Coba lagi nanti.":
+    "NineRouter rate limit reached. Try again later.",
+  "NineRouter gagal memproses pesan. Coba lagi.":
+    "NineRouter could not process the message. Try again.",
+  "NineRouter terlalu lama merespons. Coba lagi.":
+    "NineRouter took too long to respond. Try again.",
+  "Tidak dapat menghubungi NineRouter. Coba lagi.":
+    "Could not reach NineRouter. Try again.",
+  "NineRouter mengirim respons yang tidak valid.":
+    "NineRouter returned an invalid response.",
+  "NineRouter tidak mengirim jawaban yang valid.":
+    "NineRouter did not return a valid answer.",
+  "NineRouter tidak mengirim jawaban teks.":
+    "NineRouter did not return a text response.",
   "Supabase belum dikonfigurasi. Isi URL dan publishable key di .env.local.":
     "Supabase is not configured. Set its URL and publishable key in .env.local.",
   "Masuk ke akun terlebih dahulu untuk memakai chat AI.":

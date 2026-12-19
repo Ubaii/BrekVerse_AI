@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 from tests.conftest import USER_A, USER_B, InMemorySupabaseClient, build_test_client
 
 
@@ -79,3 +81,29 @@ def test_calendar_rejects_invalid_range_and_isolates_user(
     assert (
         client_b.delete(f"/api/v1/calendar/events/{created['id']}").status_code == 404
     )
+
+
+def test_calendar_normalizes_naive_datetimes_to_utc(
+    fake_db: InMemorySupabaseClient,
+) -> None:
+    client, _, _ = build_test_client(user_id=USER_A, db=fake_db)
+    created = client.post(
+        "/api/v1/calendar/events",
+        json={
+            "title": "Agenda lokal",
+            "starts_at": "2026-12-20T09:00:00",
+            "ends_at": "2026-12-20T10:00:00",
+        },
+    )
+
+    assert created.status_code == 201
+    starts_at = datetime.fromisoformat(
+        created.json()["starts_at"].replace("Z", "+00:00"),
+    )
+    assert starts_at.tzinfo == timezone.utc
+    filtered = client.get(
+        "/api/v1/calendar/events",
+        params={"from": "2026-12-20T08:00:00", "to": "2026-12-20T11:00:00"},
+    )
+    assert filtered.status_code == 200
+    assert len(filtered.json()) == 1

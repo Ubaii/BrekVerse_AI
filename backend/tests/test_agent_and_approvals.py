@@ -38,6 +38,33 @@ def test_agent_normal_chat_runs_6_stages(fake_db: InMemorySupabaseClient) -> Non
     assert len(gateway.calls) == 1
 
 
+def test_agent_preserves_recent_conversation_context(
+    fake_db: InMemorySupabaseClient,
+) -> None:
+    gateway = FakeAIGateway(reply="Saya ingat konteks sebelumnya.")
+    client, _, _ = build_test_client(
+        user_id=USER_A,
+        db=fake_db,
+        ai_gateway=gateway,
+    )
+    conv = client.post("/api/v1/conversations", json={"title": "Konteks"}).json()
+
+    client.post(
+        f"/api/v1/conversations/{conv['id']}/messages",
+        json={"content": "Saya sedang belajar LangGraph"},
+    )
+    client.post(
+        f"/api/v1/conversations/{conv['id']}/messages",
+        json={"content": "Apa yang sedang saya pelajari?"},
+    )
+
+    assert gateway.calls[1][1:] == [
+        {"role": "user", "content": "Saya sedang belajar LangGraph"},
+        {"role": "assistant", "content": "Saya ingat konteks sebelumnya."},
+        {"role": "user", "content": "Apa yang sedang saya pelajari?"},
+    ]
+
+
 def test_agent_reports_gateway_failure_honestly(
     fake_db: InMemorySupabaseClient,
 ) -> None:

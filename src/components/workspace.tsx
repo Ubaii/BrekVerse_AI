@@ -36,10 +36,15 @@ import {
   ApiError,
   createConversation,
   decideApproval,
+  listApprovals,
+  listConversationMessages,
+  listConversations,
   sendConversationMessage,
   uploadDocument,
   type AgentStepTrace,
   type ApprovalItem,
+  type ChatMessageItem,
+  type ConversationItem,
 } from "../lib/api/backend";
 
 type LocalAttachment = {
@@ -99,6 +104,28 @@ const DOCUMENT_EXTENSIONS = new Set([
 
 function getExtension(fileName: string) {
   return fileName.split(".").pop()?.toLowerCase() ?? "";
+}
+
+function isAgentStepTrace(value: unknown): value is AgentStepTrace {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    Array.isArray(value) ||
+    !("stage" in value) ||
+    !("status" in value) ||
+    !("detail" in value)
+  ) {
+    return false;
+  }
+  return (
+    ["understand", "analyze", "plan", "execute", "verify", "report"].includes(
+      String(value.stage),
+    ) &&
+    ["completed", "awaiting_approval", "failed", "skipped"].includes(
+      String(value.status),
+    ) &&
+    typeof value.detail === "string"
+  );
 }
 
 function formatFileSize(size: number) {
@@ -220,11 +247,19 @@ export default function Workspace({
 }: WorkspaceProps) {
   const preferences = useAppPreferences();
   const t = useTranslate();
-  const { user } = useAuth();
+  const { ready: authReady, user } = useAuth();
   const [draft, setDraft] = useState("");
   const [voiceChatOpen, setVoiceChatOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [conversationId, setConversationId] = useState<string | null>(null);
+  const [conversations, setConversations] = useState<ConversationItem[]>([]);
+  const [conversationsOwnerId, setConversationsOwnerId] = useState<string | null>(
+    null,
+  );
+  const [conversationOwnerId, setConversationOwnerId] = useState<string | null>(
+    null,
+  );
+  const [loadingConversation, setLoadingConversation] = useState(false);
   const [sending, setSending] = useState(false);
   const [decidingApprovalId, setDecidingApprovalId] = useState<string | null>(
     null,
@@ -247,10 +282,41 @@ export default function Workspace({
   const audioChunksRef = useRef<Blob[]>([]);
   const recordingRequestRef = useRef(false);
   const activeRef = useRef(active);
+  const userId = user?.id;
+  const visibleMessages =
+    conversationOwnerId === (userId ?? null) ? messages : [];
+  const visibleConversations =
+    conversationsOwnerId === userId ? conversations : [];
 
   useEffect(() => {
     activeRef.current = active;
   }, [active]);
+
+  useEffect(() => {
+    if (!authReady || !userId) return;
+
+    let cancelled = false;
+    listConversations()
+      .then((rows) => {
+        if (!cancelled) {
+          setConversations(rows);
+          setConversationsOwnerId(userId);
+        }
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setNotice(
+          err instanceof ApiError
+            ? err.message
+            : "Gagal memuat daftar percakapan.",
+        );
+        setNoticeIsError(true);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, userId]);
 
   const localHour = useSyncExternalStore(
     subscribeNoop,
@@ -338,6 +404,12 @@ export default function Workspace({
         return;
       }
 
+      if (conversationOwnerId !== null) {
+        setMessages([]);
+        setConversationId(null);
+      }
+      setConversationOwnerId(null);
+
       const sentAt = Date.now();
       const userMessage: Message = {
         id: sentAt,
@@ -347,7 +419,7 @@ export default function Workspace({
         attachments: submittedAttachments,
       };
       const requestMessages = [
-        ...messages
+        ...visibleMessages
           .filter((message) => message.text.trim())
           .map((message) => ({
             role: message.from,
@@ -368,7 +440,13 @@ export default function Workspace({
         const response = await fetch("/api/chat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ messages: requestMessages }),
+          body: JSON.stringify({
+            messages: requestMessages,
+            provider:
+              preferences.chatProvider === "ninerouter"
+                ? "ninerouter"
+                : "openrouter",
+          }),
         });
         let payload: unknown;
         try {
@@ -394,7 +472,7 @@ export default function Workspace({
             "error" in payload &&
             typeof payload.error === "string"
               ? payload.error
-              : "OpenRouter gagal memproses pesan. Coba lagi.";
+              : "Gateway AI gagal memproses pesan. Coba lagi.";
           throw new Error(errorMessage);
         }
 
@@ -405,7 +483,7 @@ export default function Workspace({
           typeof payload.reply === "string"
             ? payload.reply.trim()
             : "";
-        if (!reply) throw new Error("OpenRouter tidak mengirim jawaban teks.");
+        if (!reply) throw new Error("Gateway AI tidak mengirim jawaban teks.");
 
         const remaining =
           typeof payload === "object" &&
@@ -430,7 +508,7 @@ export default function Workspace({
           setNotice("Batas 5 prompt gratis sudah habis. Masuk untuk melanjutkan.");
           setNoticeIsError(false);
         } else if (submittedAttachments.length > 0) {
-          setNotice("Lampiran tetap lokal; hanya teks yang dikirim ke OpenRouter.");
+          setNotice("Lampiran tetap lokal; hanya teks yang dikirim ke gateway AI.");
           setNoticeIsError(false);
         }
       } catch (error) {
@@ -439,7 +517,7 @@ export default function Workspace({
             ? "Tidak dapat menghubungi server chat. Periksa koneksi lalu coba lagi."
             : error instanceof Error
               ? error.message
-              : "OpenRouter gagal memproses pesan. Coba lagi.",
+              : "Gateway AI gagal memproses pesan. Coba lagi.",
         );
         setNoticeIsError(true);
       } finally {
@@ -450,6 +528,12 @@ export default function Workspace({
 
     // Authenticated flow: full FastAPI + LangGraph agent with documents & HITL approvals
     if (!text && submittedAttachments.length === 0) return;
+
+    if (conversationOwnerId !== user.id) {
+      setMessages([]);
+      setConversationId(null);
+    }
+    setConversationOwnerId(user.id);
 
     setMessages((prev) => [
       ...prev,
@@ -468,13 +552,19 @@ export default function Workspace({
     setNoticeIsError(false);
     setSending(true);
     try {
-      let activeConvId = conversationId;
+      let activeConvId =
+        conversationOwnerId === user.id ? conversationId : null;
       if (!activeConvId) {
         const conv = await createConversation(
           text ? text.slice(0, 60) : "Chat baru",
         );
         activeConvId = conv.id;
         setConversationId(conv.id);
+        setConversations((prev) => [
+          conv,
+          ...prev.filter((item) => item.id !== conv.id),
+        ]);
+        setConversationsOwnerId(user.id);
       }
 
       const documentIds: string[] = [];
@@ -501,6 +591,9 @@ export default function Workspace({
         activeConvId,
         promptText,
         documentIds,
+        preferences.chatProvider === "auto"
+          ? undefined
+          : preferences.chatProvider,
       );
 
       setMessages((prev) => [
@@ -534,6 +627,66 @@ export default function Workspace({
       ]);
     } finally {
       setSending(false);
+    }
+  };
+
+  const loadConversation = async (nextConversationId: string) => {
+    if (!nextConversationId || loadingConversation || sending) return;
+    setLoadingConversation(true);
+    setNotice(null);
+    try {
+      const [history, approvals] = await Promise.all([
+        listConversationMessages(nextConversationId),
+        listApprovals(undefined, nextConversationId),
+      ]);
+      const restoredMessages: Message[] = history
+        .filter(
+          (
+            item,
+          ): item is ChatMessageItem & {
+            role: "user" | "assistant";
+          } => item.role === "user" || item.role === "assistant",
+        )
+        .map((item) => {
+          const approvalIds = Array.isArray(item.metadata.pending_approval_ids)
+            ? new Set(
+                item.metadata.pending_approval_ids.filter(
+                  (id): id is string => typeof id === "string",
+                ),
+              )
+            : new Set<string>();
+          const trace = Array.isArray(item.metadata.trace)
+            ? item.metadata.trace.filter(isAgentStepTrace)
+            : undefined;
+          const relatedApprovals = approvals.filter((approval) =>
+            approvalIds.has(approval.id),
+          );
+          return {
+            id: item.id,
+            from: item.role,
+            text: item.content,
+            at: new Date(item.created_at).getTime(),
+            attachments: [],
+            trace,
+            approvals: relatedApprovals,
+            error:
+              typeof item.metadata.error === "string"
+                ? item.metadata.error
+                : null,
+          };
+        });
+      setConversationId(nextConversationId);
+      setConversationOwnerId(userId ?? null);
+      setMessages(restoredMessages);
+    } catch (err: unknown) {
+      setNotice(
+        err instanceof ApiError
+          ? err.message
+          : "Gagal memuat riwayat percakapan.",
+      );
+      setNoticeIsError(true);
+    } finally {
+      setLoadingConversation(false);
     }
   };
 
@@ -790,6 +943,32 @@ export default function Workspace({
           <FiAlignLeft size={18} aria-hidden="true" />
         </button>
         <span className={workspaceStyles.headerTitle}>{title}</span>
+        {active === "chat" && user ? (
+          <select
+            aria-label={t("Riwayat percakapan")}
+            value={conversationId ?? ""}
+            disabled={loadingConversation || sending}
+            onChange={(event) => {
+              const nextId = event.currentTarget.value;
+              if (!nextId) {
+                setConversationId(null);
+                setConversationOwnerId(userId ?? null);
+                setMessages([]);
+                setNotice(null);
+              } else {
+                void loadConversation(nextId);
+              }
+            }}
+            className="h-8 max-w-[190px] rounded-lg border border-[var(--app-line-strong)] bg-[var(--app-bg)] px-2 text-[11px] text-[var(--app-text-soft)] disabled:opacity-60 max-[640px]:max-w-[120px]"
+          >
+            <option value="">{t("Chat baru")}</option>
+            {visibleConversations.map((conversation) => (
+              <option key={conversation.id} value={conversation.id}>
+                {conversation.title}
+              </option>
+            ))}
+          </select>
+        ) : null}
         <span className={workspaceStyles.headerSpacer} />
       </header>
 
@@ -808,7 +987,7 @@ export default function Workspace({
       {active === "chat" ? (
         <div className={workspaceStyles.chat}>
           <div className={workspaceStyles.scroll} ref={scrollRef}>
-            {messages.length === 0 ? (
+            {visibleMessages.length === 0 ? (
               <div className={workspaceStyles.empty}>
                 <h1 className={workspaceStyles.emptyTitle}>{greeting}</h1>
                 <p className={workspaceStyles.emptyText}>
@@ -817,13 +996,13 @@ export default function Workspace({
                         "Tanya materi, unggah PDF/teks untuk dirangkum, atau minta Brexa menyiapkan rencana belajarmu.",
                       )
                     : t(
-                        "Chat teks dikirim ke OpenRouter. Kamu bisa mencoba 5 prompt tanpa login; setelah itu masuk untuk melanjutkan. Lampiran dan voice note tetap lokal.",
+                        "Chat teks memakai mode gateway yang dipilih. Kamu bisa mencoba 5 prompt tanpa login; setelah itu masuk untuk melanjutkan. Lampiran dan voice note tetap lokal.",
                       )}
                 </p>
               </div>
             ) : (
               <div className={workspaceStyles.thread}>
-                {messages.map((message) => (
+                {visibleMessages.map((message) => (
                   <div
                     key={message.id}
                     className={`${workspaceStyles.row} ${message.from === "assistant" ? "justify-start" : ""}`}

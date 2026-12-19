@@ -70,8 +70,11 @@ async def test_ninerouter_configuration_sends_expected_request() -> None:
         ninerouter_base_url="http://localhost:20128/v1",
         ninerouter_api_key="ninerouter-test-key",
         ninerouter_model="gh/gpt-4.1",
+        openrouter_base_url="https://openrouter.ai/api/v1",
+        openrouter_api_key="openrouter-test-key",
+        openrouter_default_model="openrouter/test-model",
     )
-    client = OpenRouterClient(settings)
+    client = OpenRouterClient(settings, provider="ninerouter")
     fake_response = httpx.Response(
         status_code=200,
         json={"choices": [{"message": {"content": "Siap membantu."}}]},
@@ -90,6 +93,67 @@ async def test_ninerouter_configuration_sends_expected_request() -> None:
         "Bearer ninerouter-test-key"
     )
     assert call_args.kwargs["json"]["model"] == "gh/gpt-4.1"
+
+
+async def test_explicit_openrouter_selection_uses_openrouter_when_ninerouter_configured() -> None:
+    settings = Settings(
+        _env_file=None,
+        ninerouter_base_url="http://localhost:20128/v1",
+        ninerouter_api_key="ninerouter-test-key",
+        ninerouter_model="gh/gpt-4.1",
+        openrouter_base_url="https://openrouter.ai/api/v1",
+        openrouter_api_key="openrouter-test-key",
+        openrouter_default_model="openrouter/test-model",
+    )
+    client = OpenRouterClient(settings, provider="openrouter")
+    fake_response = httpx.Response(
+        status_code=200,
+        json={"choices": [{"message": {"content": "Balasan OpenRouter."}}]},
+    )
+    mock_post = AsyncMock(return_value=fake_response)
+
+    with patch("app.services.ai_gateway.httpx.AsyncClient.post", mock_post):
+        reply = await client.complete([{"role": "user", "content": "Halo"}])
+
+    assert reply == "Balasan OpenRouter."
+    call_args = mock_post.call_args
+    assert call_args.args[0] == "https://openrouter.ai/api/v1/chat/completions"
+    assert call_args.kwargs["headers"]["Authorization"] == (
+        "Bearer openrouter-test-key"
+    )
+    assert call_args.kwargs["json"]["model"] == "openrouter/test-model"
+
+
+async def test_explicit_ninerouter_selection_requires_complete_configuration() -> None:
+    settings = Settings(
+        _env_file=None,
+        ninerouter_base_url="http://localhost:20128/v1",
+        ninerouter_model="gh/gpt-4.1",
+        openrouter_base_url="https://openrouter.ai/api/v1",
+        openrouter_api_key="openrouter-test-key",
+        openrouter_default_model="openrouter/test-model",
+    )
+    client = OpenRouterClient(settings, provider="ninerouter")
+
+    with pytest.raises(ServiceUnavailableError) as exc_info:
+        await client.complete([{"role": "user", "content": "Halo"}])
+
+    assert "NineRouter" in exc_info.value.message
+
+
+def test_partial_ninerouter_config_falls_back_to_openrouter() -> None:
+    settings = Settings(
+        _env_file=None,
+        ninerouter_base_url="http://localhost:20128/v1",
+        ninerouter_model="gh/gpt-4.1",
+        openrouter_base_url="https://openrouter.ai/api/v1",
+        openrouter_api_key="openrouter-test-key",
+        openrouter_default_model="openrouter/test-model",
+    )
+
+    assert settings.ai_gateway_base_url == "https://openrouter.ai/api/v1"
+    assert settings.ai_gateway_api_key == "openrouter-test-key"
+    assert settings.ai_gateway_model == "openrouter/test-model"
 
 
 async def test_openrouter_raises_upstream_error_on_http_failure() -> None:

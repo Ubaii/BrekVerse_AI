@@ -13,21 +13,44 @@ import {
   fetchBackendHealth,
   type HealthStatus,
 } from "../../lib/api/backend";
-import { PageHeader, Section } from "./settings-shared";
+import {
+  updatePreferences,
+  useAppPreferences,
+  type ChatProvider,
+} from "../../lib/preferences";
+import { PageHeader, Row, Section } from "./settings-shared";
 import { settingsStyles as styles } from "./settings-classes";
 import { useTranslate } from "../../lib/i18n";
+
+type GuestGatewayAvailability = {
+  openrouterAvailable: boolean;
+  ninerouterAvailable: boolean;
+  ninerouterModel: string | null;
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isChatProvider(value: string): value is ChatProvider {
+  return value === "auto" || value === "openrouter" || value === "ninerouter";
+}
 
 const STEPS = [
   "Jalankan backend agent dan hubungkan ke database.",
   "Konfigurasi NineRouter atau OpenRouter sebagai gateway model.",
-  "Pilih model default lewat backend, bukan dari frontend.",
+  "Pilih mode chat di halaman Model AI.",
   "Aktifkan persetujuan pengguna untuk setiap tindakan sensitif.",
 ];
 
 export default function ModelPage() {
   const t = useTranslate();
+  const preferences = useAppPreferences();
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [checking, setChecking] = useState(true);
+  const [guestGateways, setGuestGateways] =
+    useState<GuestGatewayAvailability | null>(null);
+  const [guestGatewayStatusError, setGuestGatewayStatusError] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -45,6 +68,49 @@ export default function ModelPage() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/chat", { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Gagal memeriksa gateway chat.");
+        const data: unknown = await response.json();
+        if (
+          !isRecord(data) ||
+          typeof data.openrouterAvailable !== "boolean" ||
+          typeof data.ninerouterAvailable !== "boolean" ||
+          (typeof data.ninerouterModel !== "string" &&
+            data.ninerouterModel !== null)
+        ) {
+          throw new Error("Status gateway chat tidak valid.");
+        }
+        return {
+          openrouterAvailable: data.openrouterAvailable,
+          ninerouterAvailable: data.ninerouterAvailable,
+          ninerouterModel: data.ninerouterModel,
+        };
+      })
+      .then((availability) => {
+        if (!cancelled) setGuestGateways(availability);
+      })
+      .catch(() => {
+        if (!cancelled) setGuestGatewayStatusError(true);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const openrouterAvailable = Boolean(
+    health?.openrouter_configured || guestGateways?.openrouterAvailable,
+  );
+  const ninerouterAvailable = Boolean(
+    health?.ninerouter_configured || guestGateways?.ninerouterAvailable,
+  );
+  const ninerouterModel = health?.ninerouter_configured
+    ? health.ai_model
+    : guestGateways?.ninerouterModel || "gh/gpt-4.1";
 
   const requirements = [
     {
@@ -110,9 +176,57 @@ export default function ModelPage() {
     <>
       <PageHeader
         title="Model AI"
-        description="Status koneksi model yang dipakai agent. Halaman ini hanya menampilkan kondisi nyata, bukan pilihan yang belum bisa dipakai."
+        description="Pilih gateway chat dan periksa koneksi model. Kunci API tetap disimpan di server."
         badge={pageBadge}
       />
+
+      <Section
+        id="settings-model-pilihan"
+        title="Pilihan model chat"
+        description="Pilihan ini tersimpan di perangkat ini dan digunakan saat mengirim chat."
+      >
+        <Row
+          title="Mode AI"
+          description="Otomatis mengikuti gateway backend setelah masuk; untuk chat tamu, otomatis memakai OpenRouter Free."
+        >
+          <select
+            aria-label={t("Mode AI")}
+            value={preferences.chatProvider}
+            onChange={(event) => {
+              const provider = event.currentTarget.value;
+              if (isChatProvider(provider)) {
+                updatePreferences({ chatProvider: provider });
+              }
+            }}
+            className="max-w-[min(100%,260px)] rounded-lg border border-[var(--app-line-strong)] bg-[var(--app-hover)] px-3 py-2 text-[12px] text-[var(--app-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-ring)]"
+          >
+            <option value="auto">{t("Otomatis")}</option>
+            <option value="openrouter" disabled={!openrouterAvailable}>
+              {t("OpenRouter Free")}
+              {!openrouterAvailable
+                ? ` — ${t("Konfigurasi belum lengkap")}`
+                : ""}
+            </option>
+            <option value="ninerouter" disabled={!ninerouterAvailable}>
+              {`NineRouter — ${ninerouterModel}${
+                ninerouterAvailable
+                  ? ""
+                  : ` — ${t("Konfigurasi belum lengkap")}`
+              }`}
+            </option>
+          </select>
+        </Row>
+        <p className={styles.inlineNote}>
+          {t(
+            "Chat tamu memakai konfigurasi .env.local; chat setelah masuk memakai konfigurasi backend/.env. Opsi NineRouter aktif setelah URL, API key, dan model tersedia.",
+          )}
+        </p>
+        {guestGatewayStatusError ? (
+          <p className={styles.notice} role="status">
+            {t("Status opsi chat tamu tidak dapat diperiksa.")}
+          </p>
+        ) : null}
+      </Section>
 
       <Section
         id="settings-model-koneksi"
@@ -156,7 +270,7 @@ export default function ModelPage() {
         <p className={styles.note}>
           <ListChecks size={14} strokeWidth={1.8} aria-hidden="true" />
           {t(
-            "Frontend tidak menyimpan kunci API dan tidak memanggil penyedia model secara langsung. Lalu lintas agent melewati backend (NineRouter/OpenRouter) dan chat tamu melewati route server OpenRouter.",
+            "Frontend tidak menyimpan kunci API dan tidak memanggil penyedia model secara langsung. Chat setelah masuk melewati backend; chat tamu melewati route server dengan gateway yang dipilih.",
           )}
         </p>
       </Section>

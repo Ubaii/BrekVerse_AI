@@ -6,6 +6,7 @@ export type RobotSize = "small" | "medium" | "large";
 export type RobotMotion = "lively" | "calm";
 export type ChatTextSize = "small" | "medium" | "large";
 export type ChatWidth = "comfortable" | "wide";
+export type ChatProvider = "auto" | "openrouter" | "ninerouter";
 
 export type AppPreferences = {
   theme: ThemeMode;
@@ -19,6 +20,7 @@ export type AppPreferences = {
   reduceMotion: boolean;
   chatTextSize: ChatTextSize;
   chatWidth: ChatWidth;
+  chatProvider: ChatProvider;
   enterToSend: boolean;
   persistDraft: boolean;
   showTimestamps: boolean;
@@ -39,6 +41,7 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   reduceMotion: false,
   chatTextSize: "medium",
   chatWidth: "comfortable",
+  chatProvider: "auto",
   enterToSend: true,
   persistDraft: false,
   showTimestamps: false,
@@ -69,6 +72,9 @@ const isChatTextSize = (value: unknown): value is ChatTextSize =>
 
 const isChatWidth = (value: unknown): value is ChatWidth =>
   value === "comfortable" || value === "wide";
+
+const isChatProvider = (value: unknown): value is ChatProvider =>
+  value === "auto" || value === "openrouter" || value === "ninerouter";
 
 function sanitize(raw: unknown): AppPreferences {
   if (!raw || typeof raw !== "object") return { ...DEFAULT_PREFERENCES };
@@ -110,6 +116,9 @@ function sanitize(raw: unknown): AppPreferences {
     chatWidth: isChatWidth(data.chatWidth)
       ? data.chatWidth
       : DEFAULT_PREFERENCES.chatWidth,
+    chatProvider: isChatProvider(data.chatProvider)
+      ? data.chatProvider
+      : DEFAULT_PREFERENCES.chatProvider,
     enterToSend:
       typeof data.enterToSend === "boolean"
         ? data.enterToSend

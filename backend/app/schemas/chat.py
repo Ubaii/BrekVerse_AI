@@ -48,6 +48,7 @@ class AgentStepTrace(BaseModel):
 class ChatMessageRequest(BaseModel):
     content: str = Field(min_length=1, max_length=10000)
     document_ids: list[UUID] = Field(default_factory=list, max_length=5)
+    provider: Literal["openrouter", "ninerouter"] | None = None
 
     @field_validator("content")
     @classmethod
