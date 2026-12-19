@@ -14,10 +14,46 @@ const MAX_TOTAL_LENGTH = 24_000;
 const MAX_BODY_BYTES = 32_000;
 const FREE_PROMPT_LIMIT = 5;
 const TRIAL_COOKIE = "brekverse-chat-trial";
-const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
+const DEFAULT_OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
+
+type ChatProvider = "openrouter" | "ninerouter";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function getOpenRouterApiKey(): string {
+  return (
+    process.env.OPENROUTER_API_KEY?.trim() ||
+    process.env["API-KEY-OPENROUTER"]?.trim() ||
+    ""
+  );
+}
+
+export async function GET() {
+  const openRouterApiKey = getOpenRouterApiKey();
+  const openRouterBaseUrl =
+    process.env.OPENROUTER_BASE_URL?.trim() || DEFAULT_OPENROUTER_BASE_URL;
+  const openRouterModel =
+    process.env.OPENROUTER_MODEL?.trim() || "openrouter/free";
+  const ninerouterModel = process.env.NINEROUTER_MODEL?.trim() || null;
+  const openrouterAvailable = Boolean(
+    openRouterApiKey && openRouterBaseUrl && openRouterModel,
+  );
+  const ninerouterAvailable = Boolean(
+    process.env.NINEROUTER_API_KEY?.trim() &&
+      process.env.NINEROUTER_BASE_URL?.trim() &&
+      ninerouterModel,
+  );
+
+  return NextResponse.json(
+    {
+      openrouterAvailable,
+      ninerouterAvailable,
+      ninerouterModel,
+    },
+    { headers: { "Cache-Control": "no-store" } },
+  );
 }
 
 function errorResponse(
@@ -68,12 +104,15 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  const apiKey =
-    process.env.OPENROUTER_API_KEY ||
-    process.env["API-KEY-OPENROUTER"];
-  if (!apiKey) {
+  const openRouterApiKey = getOpenRouterApiKey();
+  const ninerouterApiKey = process.env.NINEROUTER_API_KEY?.trim() || "";
+  const trialSecret =
+    process.env.CHAT_TRIAL_SECRET?.trim() ||
+    openRouterApiKey ||
+    ninerouterApiKey;
+  if (!trialSecret) {
     return errorResponse(
-      "API OpenRouter belum dikonfigurasi. Isi OPENROUTER_API_KEY di .env.local.",
+      "Belum ada API key gateway. Isi OPENROUTER_API_KEY atau NINEROUTER_API_KEY di .env.local.",
       503,
     );
   }
@@ -95,7 +134,7 @@ export async function POST(request: NextRequest) {
 
   const promptCount = userIsAuthenticated
     ? 0
-    : readPromptCount(request.cookies.get(TRIAL_COOKIE)?.value, apiKey);
+    : readPromptCount(request.cookies.get(TRIAL_COOKIE)?.value, trialSecret);
   if (!userIsAuthenticated && promptCount >= FREE_PROMPT_LIMIT) {
     return errorResponse(
       "Batas 5 prompt gratis sudah habis. Masuk untuk melanjutkan.",
@@ -145,66 +184,98 @@ export async function POST(request: NextRequest) {
     return errorResponse("Pesan pengguna tidak ditemukan.", 400);
   }
 
-  let openRouterResponse: Response;
+  const requestedProvider = payload.provider ?? "openrouter";
+  if (requestedProvider !== "openrouter" && requestedProvider !== "ninerouter") {
+    return errorResponse("Mode gateway AI tidak valid.", 400);
+  }
+  const provider: ChatProvider = requestedProvider;
+  const gatewayName = provider === "ninerouter" ? "NineRouter" : "OpenRouter";
+  const apiKey =
+    provider === "ninerouter" ? ninerouterApiKey : openRouterApiKey;
+  const baseUrl =
+    provider === "ninerouter"
+      ? process.env.NINEROUTER_BASE_URL?.trim()
+      : process.env.OPENROUTER_BASE_URL?.trim() || DEFAULT_OPENROUTER_BASE_URL;
+  const model =
+    provider === "ninerouter"
+      ? process.env.NINEROUTER_MODEL?.trim()
+      : process.env.OPENROUTER_MODEL?.trim() || "openrouter/free";
+
+  if (!apiKey || !baseUrl || !model) {
+    const configMessage =
+      provider === "ninerouter"
+        ? "NineRouter belum dikonfigurasi. Isi NINEROUTER_BASE_URL, NINEROUTER_API_KEY, dan NINEROUTER_MODEL di .env.local."
+        : "OpenRouter belum dikonfigurasi. Isi OPENROUTER_API_KEY di .env.local.";
+    return errorResponse(configMessage, 503);
+  }
+
+  let gatewayResponse: Response;
   try {
-    openRouterResponse = await fetch(OPENROUTER_URL, {
+    const headers: Record<string, string> = {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    };
+    if (provider === "openrouter") {
+      headers["HTTP-Referer"] = new URL(request.url).origin;
+      headers["X-OpenRouter-Title"] = "BrekVerse AI";
+    }
+
+    gatewayResponse = await fetch(
+      `${baseUrl.replace(/\/+$/, "")}/chat/completions`,
+      {
       method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-        "HTTP-Referer": new URL(request.url).origin,
-        "X-OpenRouter-Title": "BrekVerse AI",
-      },
+      headers,
       body: JSON.stringify({
-        model: process.env.OPENROUTER_MODEL || "openrouter/auto",
+        model,
         messages,
         max_tokens: 1_000,
       }),
       cache: "no-store",
       signal: AbortSignal.timeout(45_000),
-    });
+      },
+    );
   } catch (error) {
     if (error instanceof DOMException && error.name === "TimeoutError") {
-      return errorResponse("OpenRouter terlalu lama merespons. Coba lagi.", 504);
+      return errorResponse(`${gatewayName} terlalu lama merespons. Coba lagi.`, 504);
     }
-    return errorResponse("Tidak dapat menghubungi OpenRouter. Coba lagi.", 502);
+    return errorResponse(`Tidak dapat menghubungi ${gatewayName}. Coba lagi.`, 502);
   }
 
-  if (!openRouterResponse.ok) {
-    if (openRouterResponse.status === 401 || openRouterResponse.status === 403) {
-      return errorResponse("API key OpenRouter tidak valid atau tidak diizinkan.", 502);
+  if (!gatewayResponse.ok) {
+    if (gatewayResponse.status === 401 || gatewayResponse.status === 403) {
+      return errorResponse(`API key ${gatewayName} tidak valid atau tidak diizinkan.`, 502);
     }
-    if (openRouterResponse.status === 402) {
-      return errorResponse("Saldo atau batas penggunaan OpenRouter tidak mencukupi.", 502);
+    if (gatewayResponse.status === 402) {
+      return errorResponse(`Saldo atau batas penggunaan ${gatewayName} tidak mencukupi.`, 502);
     }
-    if (openRouterResponse.status === 404) {
-      return errorResponse("Model OpenRouter tidak tersedia untuk akun ini.", 502);
+    if (gatewayResponse.status === 404) {
+      return errorResponse(`Model ${gatewayName} tidak tersedia untuk akun ini.`, 502);
     }
-    if (openRouterResponse.status === 429) {
-      return errorResponse("Batas permintaan OpenRouter tercapai. Coba lagi nanti.", 429);
+    if (gatewayResponse.status === 429) {
+      return errorResponse(`Batas permintaan ${gatewayName} tercapai. Coba lagi nanti.`, 429);
     }
-    return errorResponse("OpenRouter gagal memproses pesan. Coba lagi.", 502);
+    return errorResponse(`${gatewayName} gagal memproses pesan. Coba lagi.`, 502);
   }
 
   let result: unknown;
   try {
-    result = await openRouterResponse.json();
+    result = await gatewayResponse.json();
   } catch {
-    return errorResponse("OpenRouter mengirim respons yang tidak valid.", 502);
+    return errorResponse(`${gatewayName} mengirim respons yang tidak valid.`, 502);
   }
 
   if (!isRecord(result) || !Array.isArray(result.choices)) {
-    return errorResponse("OpenRouter tidak mengirim jawaban yang valid.", 502);
+    return errorResponse(`${gatewayName} tidak mengirim jawaban yang valid.`, 502);
   }
 
   const firstChoice = result.choices[0];
   if (!isRecord(firstChoice) || !isRecord(firstChoice.message)) {
-    return errorResponse("OpenRouter tidak mengirim jawaban yang valid.", 502);
+    return errorResponse(`${gatewayName} tidak mengirim jawaban yang valid.`, 502);
   }
 
   const reply = firstChoice.message.content;
   if (typeof reply !== "string" || !reply.trim()) {
-    return errorResponse("OpenRouter tidak mengirim jawaban teks.", 502);
+    return errorResponse(`${gatewayName} tidak mengirim jawaban teks.`, 502);
   }
 
   const nextCount = promptCount + 1;
@@ -216,7 +287,7 @@ export async function POST(request: NextRequest) {
   if (!userIsAuthenticated) {
     response.cookies.set(
       TRIAL_COOKIE,
-      createPromptCountCookie(nextCount, apiKey),
+      createPromptCountCookie(nextCount, trialSecret),
       {
         httpOnly: true,
         maxAge: 60 * 60 * 24 * 30,

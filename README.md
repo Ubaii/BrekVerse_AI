@@ -20,7 +20,7 @@ NineRouter / OpenRouter AI Gateway (OpenAI-compatible)
 External AI Model Providers
 ```
 
-Data pengguna disimpan di **Supabase (PostgreSQL + Storage)** dengan **Row Level Security (RLS)** aktif di seluruh tabel dan bucket, sehingga setiap request backend meneruskan JWT pengguna agar akses data terisolasi per akun. Untuk pengguna tamu (belum masuk), chat teks ringan melalui route server Next.js (`src/app/api/chat/route.ts`) menggunakan OpenRouter dengan batas 5 prompt gratis.
+Data pengguna disimpan di **Supabase (PostgreSQL + Storage)** dengan **Row Level Security (RLS)** aktif di seluruh tabel dan bucket, sehingga setiap request backend meneruskan JWT pengguna agar akses data terisolasi per akun. Untuk pengguna tamu (belum masuk), route server Next.js (`src/app/api/chat/route.ts`) menyediakan OpenRouter Free dan NineRouter jika konfigurasi NineRouter lengkap, dengan batas 5 prompt.
 
 ---
 
@@ -32,6 +32,7 @@ Data pengguna disimpan di **Supabase (PostgreSQL + Storage)** dengan **Row Level
 - `src/lib/` — Klien Supabase (`client`, `server`, `middleware`), klien REST backend (`api/backend.ts`), preferensi lokal, terjemahan ID/EN (`i18n.ts`), dan helper.
 - `supabase/migrations/` — Migrasi SQL berurutan (`0001_initial_schema.sql` hingga `0004_tighten_grants_and_storage.sql`): 9 tabel PostgreSQL, trigger `profiles`, hardening RLS/index, table grants, dan storage bucket `documents`.
 - `backend/` — Backend Python FastAPI + LangGraph + PyMuPDF + REST client Supabase + test suite (`pytest`).
+- `docs/API_INTEGRATION.md` — peta alur data, kontrak endpoint yang diverifikasi dari FastAPI, integrasi frontend, error, dan fitur yang belum tersedia.
 
 ---
 
@@ -64,7 +65,11 @@ Template tersedia di `.env.example` (frontend) dan `backend/.env.example` (backe
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Publik (dijaga RLS) | Publishable key Supabase (fallback: `NEXT_PUBLIC_SUPABASE_ANON_KEY`) |
 | `NEXT_PUBLIC_API_BASE_URL` | Publik | URL backend FastAPI (default `http://localhost:8000`) |
 | `OPENROUTER_API_KEY` | **Private / Secret** | Opsional; dipakai route server `/api/chat` untuk chat tamu (tanpa prefix `NEXT_PUBLIC_`; fallback: `API-KEY-OPENROUTER`) |
-| `OPENROUTER_MODEL` | Non-secret | Opsional; model route `/api/chat` tamu (default `openrouter/auto`) |
+| `OPENROUTER_BASE_URL` | Non-secret | Base URL OpenRouter (default `https://openrouter.ai/api/v1`) |
+| `OPENROUTER_MODEL` | Non-secret | Opsional; model route `/api/chat` tamu (default `openrouter/free`) |
+| `NINEROUTER_BASE_URL` | Non-secret | Base URL NineRouter OpenAI-compatible untuk opsi chat tamu |
+| `NINEROUTER_API_KEY` | **Private / Secret** | API key NineRouter; jangan gunakan prefix `NEXT_PUBLIC_` |
+| `NINEROUTER_MODEL` | Non-secret | ID model NineRouter, misalnya `gh/gpt-4.1`; ketiga variabel NineRouter wajib diisi bersama |
 
 ### Backend (`backend/.env`)
 | Variabel | Sifat | Keterangan |
@@ -76,9 +81,9 @@ Template tersedia di `.env.example` (frontend) dan `backend/.env.example` (backe
 | `SUPABASE_ANON_KEY` | Publik (server-side) | Dipakai meneruskan request terautentikasi JWT user ke PostgREST/Storage |
 | `SUPABASE_SERVICE_ROLE_KEY` | **Private / Secret** | Opsional, khusus tugas admin server |
 | `SUPABASE_STORAGE_BUCKET` | Non-secret | Default `documents` |
-| `NINEROUTER_BASE_URL` | Non-secret | Base URL NineRouter OpenAI-compatible (default `http://localhost:20128/v1`) |
+| `NINEROUTER_BASE_URL` | Non-secret | Base URL NineRouter OpenAI-compatible; kosongkan untuk memakai OpenRouter |
 | `NINEROUTER_API_KEY` | **Private / Secret** | API key NineRouter Anda |
-| `NINEROUTER_MODEL` | Non-secret | ID model NineRouter (contoh `gh/gpt-4.1`) |
+| `NINEROUTER_MODEL` | Non-secret | ID model NineRouter (contoh `gh/gpt-4.1`); ketiga variabel NineRouter wajib diisi bersama |
 | `OPENROUTER_BASE_URL` | Non-secret | Base URL OpenRouter fallback (default `https://openrouter.ai/api/v1`) |
 | `OPENROUTER_API_KEY` | **Private / Secret** | API key OpenRouter fallback |
 | `OPENROUTER_DEFAULT_MODEL` | Non-secret | Model OpenRouter fallback; default `nvidia/nemotron-3-ultra-550b-a55b:free` |
@@ -86,7 +91,7 @@ Template tersedia di `.env.example` (frontend) dan `backend/.env.example` (backe
 | `OPENROUTER_APP_NAME` | Non-secret | Header `X-Title` opsional (default `BrekVerse AI`) |
 | `MAX_UPLOAD_MB` | Non-secret | Batas ukuran unggahan dokumen (default `10`) |
 
-NineRouter digunakan jika variabel `NINEROUTER_*` terisi; jika tidak, backend memakai konfigurasi `OPENROUTER_*` yang lama. Simpan API key di `backend/.env`, jangan di source code atau frontend.
+Untuk chat tamu, pilihan NineRouter aktif hanya jika URL, API key, dan model NineRouter semuanya terisi di `.env.local`; jika belum lengkap, pilih OpenRouter Free. Chat setelah login memakai gateway yang dikonfigurasi backend: NineRouter diprioritaskan jika lengkap di `backend/.env`, jika tidak backend memakai `OPENROUTER_*`. Simpan API key hanya di file env server-side, jangan di source code atau variabel `NEXT_PUBLIC_*`.
 
 ---
 

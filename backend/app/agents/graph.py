@@ -15,6 +15,7 @@ class AgentGraphState(TypedDict, total=False):
     user: AuthenticatedUser
     conversation_id: UUID
     user_message: str
+    conversation_history: list[dict[str, str]]
     document_ids: list[UUID]
     intent: str
     needs_approval: bool
@@ -241,6 +242,7 @@ def build_agent_graph(
             reply = await ai_gateway.complete(
                 [
                     {"role": "system", "content": system_prompt},
+                    *state.get("conversation_history", []),
                     {"role": "user", "content": state["user_message"]},
                 ]
             )

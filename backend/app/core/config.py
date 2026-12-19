@@ -42,16 +42,38 @@ class Settings(BaseSettings):
         return bool(self.supabase_url.strip() and self.supabase_anon_key.strip())
 
     @property
+    def is_ninerouter_configured(self) -> bool:
+        return bool(
+            self.ninerouter_base_url.strip()
+            and self.ninerouter_api_key.strip()
+            and self.ninerouter_model.strip()
+        )
+
+    @property
+    def is_openrouter_configured(self) -> bool:
+        return bool(
+            self.openrouter_base_url.strip()
+            and self.openrouter_api_key.strip()
+            and self.openrouter_default_model.strip()
+        )
+
+    @property
     def ai_gateway_base_url(self) -> str:
-        return self.ninerouter_base_url.strip() or self.openrouter_base_url.strip()
+        if self.is_ninerouter_configured:
+            return self.ninerouter_base_url.strip()
+        return self.openrouter_base_url.strip()
 
     @property
     def ai_gateway_api_key(self) -> str:
-        return self.ninerouter_api_key.strip() or self.openrouter_api_key.strip()
+        if self.is_ninerouter_configured:
+            return self.ninerouter_api_key.strip()
+        return self.openrouter_api_key.strip()
 
     @property
     def ai_gateway_model(self) -> str:
-        return self.ninerouter_model.strip() or self.openrouter_default_model.strip()
+        if self.is_ninerouter_configured:
+            return self.ninerouter_model.strip()
+        return self.openrouter_default_model.strip()
 
     @property
     def is_ai_gateway_configured(self) -> bool:

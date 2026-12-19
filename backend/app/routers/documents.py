@@ -39,7 +39,7 @@ async def upload_document(
     db: DatabaseClient = Depends(get_db_client),
     settings: Settings = Depends(get_settings),
 ) -> dict[str, Any]:
-    raw_bytes = await file.read()
+    raw_bytes = await file.read(settings.max_upload_bytes + 1)
     parsed = extract_document_text(
         file_name=file.filename,
         content=raw_bytes,

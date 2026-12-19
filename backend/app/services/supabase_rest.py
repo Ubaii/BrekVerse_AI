@@ -118,14 +118,9 @@ class SupabaseRestClient:
             raise UpstreamError("Gagal menghubungi layanan database Supabase.") from exc
 
         if response.status_code >= 400:
-            detail = "Permintaan ke Supabase gagal."
-            try:
-                body = response.json()
-                if isinstance(body, dict) and body.get("message"):
-                    detail = str(body["message"])
-            except ValueError:
-                pass
-            raise UpstreamError(f"Supabase error ({response.status_code}): {detail}")
+            raise UpstreamError(
+                f"Permintaan ke database Supabase gagal (status {response.status_code}).",
+            )
 
         return response
 

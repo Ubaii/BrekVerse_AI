@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, status
 
 from app.agents.graph import build_agent_graph
 from app.core.auth import AuthenticatedUser, get_current_user
+from app.core.config import Settings, get_settings
 from app.core.errors import NotFoundError
 from app.schemas.chat import (
     ChatMessageRequest,
@@ -14,7 +15,11 @@ from app.schemas.chat import (
     MessageOut,
 )
 from app.services.activity import record_activity
-from app.services.ai_gateway import AIGatewayClient, get_ai_gateway
+from app.services.ai_gateway import (
+    AIGatewayClient,
+    create_ai_gateway,
+    get_ai_gateway,
+)
 from app.services.supabase_rest import DatabaseClient, get_db_client
 
 router = APIRouter(prefix="/api/v1/conversations", tags=["chat"])
@@ -100,8 +105,21 @@ async def send_message(
     user: AuthenticatedUser = Depends(get_current_user),
     db: DatabaseClient = Depends(get_db_client),
     ai_gateway: AIGatewayClient = Depends(get_ai_gateway),
+    settings: Settings = Depends(get_settings),
 ) -> dict[str, Any]:
     await _ensure_conversation_owned(db, user, conversation_id)
+
+    conversation_history = await db.select(
+        "messages",
+        user,
+        filters={
+            "conversation_id": f"eq.{conversation_id}",
+            "user_id": f"eq.{user.id}",
+        },
+        order="created_at.desc",
+        limit=20,
+    )
+    conversation_history.reverse()
 
     user_msg = await db.insert(
         "messages",
@@ -115,12 +133,23 @@ async def send_message(
         },
     )
 
-    graph = build_agent_graph(db, ai_gateway)
+    selected_gateway = (
+        create_ai_gateway(settings, body.provider)
+        if body.provider is not None
+        else ai_gateway
+    )
+    graph = build_agent_graph(db, selected_gateway)
     result = await graph.ainvoke(
         {
             "user": user,
             "conversation_id": conversation_id,
             "user_message": body.content,
+            "conversation_history": [
+                {"role": item["role"], "content": item["content"]}
+                for item in conversation_history
+                if item.get("role") in ("user", "assistant")
+                and isinstance(item.get("content"), str)
+            ],
             "document_ids": body.document_ids,
             "trace": [],
         }

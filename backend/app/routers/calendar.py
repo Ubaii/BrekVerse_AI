@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID
 
@@ -19,8 +19,12 @@ router = APIRouter(prefix="/api/v1/calendar/events", tags=["calendar"])
 
 def _parse_dt(value: Any) -> datetime:
     if isinstance(value, datetime):
-        return value
-    return datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        parsed = value
+    else:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
 
 
 @router.get("", response_model=list[CalendarEventOut])
@@ -39,13 +43,15 @@ async def list_events(
     if date_from is None and date_to is None:
         return rows
 
+    normalized_from = _parse_dt(date_from) if date_from is not None else None
+    normalized_to = _parse_dt(date_to) if date_to is not None else None
     filtered: list[dict[str, Any]] = []
     for row in rows:
         starts_at = _parse_dt(row["starts_at"])
         ends_at = _parse_dt(row["ends_at"])
-        if date_from is not None and ends_at < date_from:
+        if normalized_from is not None and ends_at < normalized_from:
             continue
-        if date_to is not None and starts_at > date_to:
+        if normalized_to is not None and starts_at > normalized_to:
             continue
         filtered.append(row)
     return filtered
@@ -104,17 +110,19 @@ async def update_event(
     if not updates:
         return existing
 
-    effective_start = updates.get("starts_at") or _parse_dt(existing["starts_at"])
-    effective_end = updates.get("ends_at") or _parse_dt(existing["ends_at"])
+    effective_start = _parse_dt(
+        updates.get("starts_at") or existing["starts_at"],
+    )
+    effective_end = _parse_dt(updates.get("ends_at") or existing["ends_at"])
     if effective_end < effective_start:
         raise ValidationFailedError(
             "Waktu selesai tidak boleh lebih awal dari waktu mulai.",
         )
 
     if "starts_at" in updates and updates["starts_at"] is not None:
-        updates["starts_at"] = updates["starts_at"].isoformat()
+        updates["starts_at"] = _parse_dt(updates["starts_at"]).isoformat()
     if "ends_at" in updates and updates["ends_at"] is not None:
-        updates["ends_at"] = updates["ends_at"].isoformat()
+        updates["ends_at"] = _parse_dt(updates["ends_at"]).isoformat()
     if "task_id" in updates and updates["task_id"] is not None:
         updates["task_id"] = str(updates["task_id"])
 

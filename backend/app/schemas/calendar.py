@@ -1,10 +1,16 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 EventSource = Literal["local", "google_calendar", "task", "agent"]
+
+
+def _normalize_datetime(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
 
 
 class CalendarEventCreate(BaseModel):
@@ -24,6 +30,11 @@ class CalendarEventCreate(BaseModel):
         if not cleaned:
             raise ValueError("Judul agenda tidak boleh kosong.")
         return cleaned
+
+    @field_validator("starts_at", "ends_at")
+    @classmethod
+    def normalize_times(cls, value: datetime) -> datetime:
+        return _normalize_datetime(value)
 
     @model_validator(mode="after")
     def validate_range(self) -> "CalendarEventCreate":
@@ -50,6 +61,11 @@ class CalendarEventUpdate(BaseModel):
         if not cleaned:
             raise ValueError("Judul agenda tidak boleh kosong.")
         return cleaned
+
+    @field_validator("starts_at", "ends_at")
+    @classmethod
+    def normalize_times(cls, value: datetime | None) -> datetime | None:
+        return _normalize_datetime(value) if value is not None else None
 
 
 class CalendarEventOut(BaseModel):

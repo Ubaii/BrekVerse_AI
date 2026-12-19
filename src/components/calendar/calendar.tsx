@@ -8,8 +8,10 @@ import {
   CircleHelp,
   Clock3,
   ListChecks,
+  Pencil,
   Plug,
   Plus,
+  Save,
   Trash2,
 } from "lucide-react";
 import { useAuth } from "@/features/auth/hooks/use-auth";
@@ -18,6 +20,7 @@ import {
   createCalendarEvent,
   deleteCalendarEvent,
   listCalendarEvents,
+  updateCalendarEvent,
   type CalendarEventItem,
 } from "../../lib/api/backend";
 import { useAppPreferences } from "../../lib/preferences";
@@ -95,6 +98,9 @@ export default function Calendar({ onNavigate }: CalendarProps) {
   const [errorState, setErrorState] = useState<string | null>(null);
   const [newTitle, setNewTitle] = useState("");
   const [newTime, setNewTime] = useState("09:00");
+  const [editingEventId, setEditingEventId] = useState<string | null>(null);
+  const [editingTitle, setEditingTitle] = useState("");
+  const [editingTime, setEditingTime] = useState("09:00");
 
   const events = user ? eventsState : [];
   const error = user ? errorState : null;
@@ -242,6 +248,63 @@ export default function Calendar({ onNavigate }: CalendarProps) {
     } catch (err: unknown) {
       setError(
         err instanceof ApiError ? err.message : "Gagal menghapus agenda.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const startEditingEvent = (item: CalendarEventItem) => {
+    const startsAt = new Date(item.starts_at);
+    setEditingEventId(item.id);
+    setEditingTitle(item.title);
+    setEditingTime(
+      `${String(startsAt.getHours()).padStart(2, "0")}:${String(
+        startsAt.getMinutes(),
+      ).padStart(2, "0")}`,
+    );
+  };
+
+  const handleUpdateEvent = async (
+    event: FormEvent<HTMLFormElement>,
+    item: CalendarEventItem,
+  ) => {
+    event.preventDefault();
+    if (!user || saving) return;
+
+    const cleanedTitle = editingTitle.trim();
+    if (!cleanedTitle) {
+      setError("Judul agenda tidak boleh kosong.");
+      return;
+    }
+    if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(editingTime)) {
+      setError("Waktu mulai tidak valid.");
+      return;
+    }
+
+    const [hour, minute] = editingTime.split(":").map(Number);
+    const originalStart = new Date(item.starts_at);
+    const originalEnd = new Date(item.ends_at);
+    const startsAt = new Date(originalStart);
+    startsAt.setHours(hour, minute, 0, 0);
+    const duration = Math.max(0, originalEnd.getTime() - originalStart.getTime());
+    const endsAt = new Date(startsAt.getTime() + duration);
+
+    setSaving(true);
+    setError(null);
+    try {
+      const updated = await updateCalendarEvent(item.id, {
+        title: cleanedTitle,
+        starts_at: startsAt.toISOString(),
+        ends_at: endsAt.toISOString(),
+      });
+      setEvents((prev) =>
+        prev.map((current) => (current.id === updated.id ? updated : current)),
+      );
+      setEditingEventId(null);
+    } catch (err: unknown) {
+      setError(
+        err instanceof ApiError ? err.message : "Gagal memperbarui agenda.",
       );
     } finally {
       setSaving(false);
@@ -648,28 +711,90 @@ export default function Calendar({ onNavigate }: CalendarProps) {
                   {selectedDayEvents.map((item) => (
                     <li
                       key={item.id}
-                      className="flex items-center justify-between gap-2 rounded-lg border border-[var(--app-line)] px-3 py-2"
+                      className="rounded-lg border border-[var(--app-line)] px-3 py-2"
                     >
-                      <div className="min-w-0">
-                        <p className="m-0 truncate text-[12px] font-medium text-[var(--app-text)]">
-                          {item.title}
-                        </p>
-                        <p className="m-0 text-[10.5px] text-[var(--app-muted)]">
-                          {new Intl.DateTimeFormat(locale, {
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          }).format(new Date(item.starts_at))}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={saving}
-                        onClick={() => void handleDeleteEvent(item.id)}
-                        aria-label={`${t("Hapus")} ${item.title}`}
-                        className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-md border-0 bg-transparent text-[var(--app-muted)] hover:bg-[var(--app-hover)] hover:text-red-400"
-                      >
-                        <Trash2 size={13} aria-hidden="true" />
-                      </button>
+                      {editingEventId === item.id ? (
+                        <form
+                          onSubmit={(event) => void handleUpdateEvent(event, item)}
+                          className="grid gap-2"
+                        >
+                          <input
+                            type="text"
+                            required
+                            value={editingTitle}
+                            onChange={(event) =>
+                              setEditingTitle(event.currentTarget.value)
+                            }
+                            maxLength={200}
+                            aria-label={t("Judul agenda")}
+                            className="h-8 rounded-md border border-[var(--app-line-strong)] bg-[var(--app-bg)] px-2 text-[11.5px] text-[var(--app-text)]"
+                          />
+                          <div className="flex gap-2">
+                            <input
+                              type="time"
+                              required
+                              value={editingTime}
+                              onChange={(event) =>
+                                setEditingTime(event.currentTarget.value)
+                              }
+                              aria-label={t("Waktu mulai")}
+                              className="h-8 rounded-md border border-[var(--app-line-strong)] bg-[var(--app-bg)] px-2 text-[11.5px] text-[var(--app-text)]"
+                            />
+                            <button
+                              type="submit"
+                              disabled={saving}
+                              className="inline-flex h-8 flex-1 cursor-pointer items-center justify-center gap-1 rounded-md bg-[var(--app-contrast)] px-2 text-[10.5px] text-[var(--app-contrast-text)] disabled:opacity-60"
+                            >
+                              <Save size={12} aria-hidden="true" />
+                              {t("Simpan")}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={saving}
+                              onClick={() => setEditingEventId(null)}
+                              className="h-8 cursor-pointer rounded-md border border-[var(--app-line-strong)] px-2 text-[10.5px] text-[var(--app-text-soft)]"
+                            >
+                              {t("Batal")}
+                            </button>
+                          </div>
+                        </form>
+                      ) : (
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="m-0 truncate text-[12px] font-medium text-[var(--app-text)]">
+                              {item.title}
+                            </p>
+                            <p className="m-0 text-[10.5px] text-[var(--app-muted)]">
+                              {new Intl.DateTimeFormat(locale, {
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              }).format(new Date(item.starts_at))}
+                            </p>
+                          </div>
+                          {user ? (
+                            <div className="flex shrink-0 items-center">
+                              <button
+                                type="button"
+                                disabled={saving}
+                                onClick={() => startEditingEvent(item)}
+                                aria-label={`${t("Edit")} ${item.title}`}
+                                className="grid size-7 cursor-pointer place-items-center rounded-md border-0 bg-transparent text-[var(--app-muted)] hover:bg-[var(--app-hover)] hover:text-[var(--app-text)]"
+                              >
+                                <Pencil size={13} aria-hidden="true" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={saving}
+                                onClick={() => void handleDeleteEvent(item.id)}
+                                aria-label={`${t("Hapus")} ${item.title}`}
+                                className="grid size-7 cursor-pointer place-items-center rounded-md border-0 bg-transparent text-[var(--app-muted)] hover:bg-[var(--app-hover)] hover:text-red-400"
+                              >
+                                <Trash2 size={13} aria-hidden="true" />
+                              </button>
+                            </div>
+                          ) : null}
+                        </div>
+                      )}
                     </li>
                   ))}
                 </ul>

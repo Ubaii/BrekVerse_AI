@@ -22,6 +22,8 @@ def test_health_unconfigured() -> None:
         "app_env": "development",
         "supabase_configured": False,
         "ai_gateway_configured": False,
+        "ninerouter_configured": False,
+        "openrouter_configured": False,
         "ai_model": "nvidia/nemotron-3-ultra-550b-a55b:free",
         "langgraph_ready": True,
         "integrations_connected": 0,
@@ -43,6 +45,8 @@ def test_health_configured() -> None:
     body = response.json()
     assert body["supabase_configured"] is True
     assert body["ai_gateway_configured"] is True
+    assert body["ninerouter_configured"] is False
+    assert body["openrouter_configured"] is True
     assert body["ai_model"] == "nvidia/nemotron-3-ultra-550b-a55b:free"
     assert body["langgraph_ready"] is True
     assert body["integrations_connected"] == 0
@@ -62,4 +66,6 @@ def test_health_uses_ninerouter_model_when_configured() -> None:
     assert response.status_code == 200
     body = response.json()
     assert body["ai_gateway_configured"] is True
+    assert body["ninerouter_configured"] is True
+    assert body["openrouter_configured"] is False
     assert body["ai_model"] == "gh/gpt-4.1"

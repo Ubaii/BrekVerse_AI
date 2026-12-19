@@ -21,10 +21,14 @@ export type HealthStatus = {
   app_env: string;
   supabase_configured: boolean;
   ai_gateway_configured: boolean;
+  ninerouter_configured: boolean;
+  openrouter_configured: boolean;
   ai_model: string;
   langgraph_ready: boolean;
   integrations_connected: number;
 };
+
+export type AIProvider = "openrouter" | "ninerouter";
 
 export type TaskPriority = "low" | "medium" | "high";
 export type TaskStatus = "todo" | "in_progress" | "done";
@@ -113,6 +117,16 @@ export type CalendarEventCreatePayload = {
   all_day?: boolean;
   location?: string | null;
   source?: "local" | "google_calendar" | "task" | "agent";
+  task_id?: string | null;
+};
+
+export type CalendarEventUpdatePayload = {
+  title?: string;
+  description?: string | null;
+  starts_at?: string;
+  ends_at?: string;
+  all_day?: boolean;
+  location?: string | null;
   task_id?: string | null;
 };
 
@@ -221,12 +235,15 @@ export type DashboardSummary = {
 export async function getAccessToken(): Promise<string | null> {
   const supabase = getSupabase();
   if (!supabase) return null;
-  try {
-    const { data } = await supabase.auth.getSession();
-    return data.session?.access_token ?? null;
-  } catch {
-    return null;
+  const { data, error } = await supabase.auth.getSession();
+  if (error) {
+    throw new ApiError(
+      0,
+      "Tidak dapat memeriksa sesi akun. Coba masuk kembali.",
+      "auth_session_error",
+    );
   }
+  return data.session?.access_token ?? null;
 }
 
 async function parseErrorResponse(response: Response): Promise<ApiError> {
@@ -382,6 +399,16 @@ export function createCalendarEvent(
   });
 }
 
+export function updateCalendarEvent(
+  eventId: string,
+  payload: CalendarEventUpdatePayload,
+): Promise<CalendarEventItem> {
+  return apiRequest<CalendarEventItem>(`/api/v1/calendar/events/${eventId}`, {
+    method: "PATCH",
+    body: payload,
+  });
+}
+
 export function deleteCalendarEvent(eventId: string): Promise<void> {
   return apiRequest<void>(`/api/v1/calendar/events/${eventId}`, {
     method: "DELETE",
@@ -459,19 +486,32 @@ export function sendConversationMessage(
   conversationId: string,
   content: string,
   documentIds: string[] = [],
+  provider?: AIProvider,
 ): Promise<ChatTurnResponse> {
   return apiRequest<ChatTurnResponse>(
     `/api/v1/conversations/${conversationId}/messages`,
     {
       method: "POST",
-      body: { content, document_ids: documentIds },
+      body: {
+        content,
+        document_ids: documentIds,
+        ...(provider ? { provider } : {}),
+      },
     },
   );
 }
 
-export function listApprovals(status?: ApprovalStatus): Promise<ApprovalItem[]> {
-  const query = status ? `?status=${encodeURIComponent(status)}` : "";
-  return apiRequest<ApprovalItem[]>(`/api/v1/approvals${query}`);
+export function listApprovals(
+  status?: ApprovalStatus,
+  conversationId?: string,
+): Promise<ApprovalItem[]> {
+  const params = new URLSearchParams();
+  if (status) params.set("status", status);
+  if (conversationId) params.set("conversation_id", conversationId);
+  const query = params.toString();
+  return apiRequest<ApprovalItem[]>(
+    `/api/v1/approvals${query ? `?${query}` : ""}`,
+  );
 }
 
 export function decideApproval(
