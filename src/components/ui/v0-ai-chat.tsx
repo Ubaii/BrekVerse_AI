@@ -11,6 +11,7 @@ import {
 import { cn } from "cn";
 import { Textarea } from "./textarea";
 import { useTranslate } from "../../lib/i18n";
+import MagicRings from "../MagicRings";
 
 type VercelV0ChatProps = {
   value: string;
@@ -101,24 +102,42 @@ export function VercelV0Chat({
           style={{ overflow: "hidden" }}
         />
 
-        <button
-          type="button"
-          className={cn(
-            actionClass,
-            isRecording && "text-red-400 hover:enabled:text-red-300",
-          )}
-          aria-label={t(isRecording ? "Hentikan rekaman" : "Rekam voice note")}
-          title={t(isRecording ? "Hentikan rekaman" : "Rekam voice note")}
-          aria-pressed={isRecording}
-          disabled={recordingStarting}
-          onClick={onVoiceNote}
-        >
-          {isRecording ? (
-            <Square size={14} fill="currentColor" aria-hidden="true" />
-          ) : (
-            <Mic size={17} strokeWidth={1.7} aria-hidden="true" />
-          )}
-        </button>
+<div className="relative grid size-9 shrink-0 place-items-center">
+  {isRecording && (
+    <div className="pointer-events-none absolute inset-[-12px]">
+      <MagicRings
+        color="#a855f7"
+        colorTwo="#6366f1"
+        ringCount={3}
+        speed={0.5}
+        lineThickness={1}
+        baseRadius={0.25}
+        opacity={0.8}
+        followMouse={false}
+        clickBurst={false}
+      />
+    </div>
+  )}
+
+  <button
+    type="button"
+    className={cn(
+      actionClass,
+      isRecording && "text-red-400 hover:enabled:text-red-300",
+    )}
+    aria-label={t(isRecording ? "Hentikan rekaman" : "Rekam voice note")}
+    title={t(isRecording ? "Hentikan rekaman" : "Rekam voice note")}
+    aria-pressed={isRecording}
+    disabled={recordingStarting}
+    onClick={onVoiceNote}
+  >
+    {isRecording ? (
+      <Square size={14} fill="currentColor" aria-hidden="true" />
+    ) : (
+      <Mic size={17} strokeWidth={1.7} aria-hidden="true" />
+    )}
+  </button>
+</div>
         <button
           type="button"
           className="hidden size-9 shrink-0 cursor-pointer place-items-center rounded-full border border-[var(--app-line-strong)] text-[var(--app-text-soft)] transition-colors hover:bg-[var(--app-active)] hover:text-[var(--app-text-strong)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-ring)] min-[1101px]:grid"

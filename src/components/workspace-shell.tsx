@@ -289,6 +289,7 @@ export default function Page() {
         onNavigate={navigate}
         onPreview={previewNavigation}
         onNewChat={newChat}
+        onCloseMobile={() => setNavOpen(false)}
         onAuth={openAuth}
         user={user ? { name: accountName, email: user.email ?? "" } : null}
         onSignOut={handleSignOut}

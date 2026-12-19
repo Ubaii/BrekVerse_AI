@@ -128,6 +128,7 @@ type SidebarProps = {
   onNavigate: (id: string) => void;
   onPreview: (id: string | null, rect?: DOMRect) => void;
   onNewChat: () => void;
+  onCloseMobile: () => void;
   onAuth: () => void;
   user: { name: string; email: string } | null;
   onSignOut: () => void;
@@ -139,6 +140,7 @@ export default function Sidebar({
   onNavigate,
   onPreview,
   onNewChat,
+  onCloseMobile,
   onAuth,
   user,
   onSignOut,
@@ -157,6 +159,15 @@ export default function Sidebar({
 
   const toggleCollapsed = () => {
     writeSidebarCollapsed(!collapsed);
+  };
+
+  const handleSidebarToggle = () => {
+    if (isMobile) {
+      onCloseMobile();
+      return;
+    }
+
+    toggleCollapsed();
   };
 
   return (
@@ -191,7 +202,7 @@ export default function Sidebar({
 
             <button
               className={sidebarStyles.collapseBtn}
-              onClick={toggleCollapsed}
+              onClick={handleSidebarToggle}
               aria-label={t("Tutup sidebar")}
               title={t("Tutup sidebar")}
             >
