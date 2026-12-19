@@ -185,7 +185,7 @@ def build_agent_graph(
         else:
             steps = [
                 "Gabungkan instruksi pengguna dengan konteks tugas dan dokumen.",
-                "Kirim permintaan ke model melalui OpenRouter AI Gateway.",
+                "Kirim permintaan ke model melalui AI Gateway.",
             ]
         trace = list(state.get("trace", []))
         trace.append(
@@ -263,7 +263,7 @@ def build_agent_graph(
             {
                 "stage": "execute",
                 "status": "completed",
-                "detail": "Respons model diterima dari OpenRouter AI Gateway.",
+                "detail": "Respons model diterima dari AI Gateway.",
             }
         )
         return {

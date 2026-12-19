@@ -8,7 +8,7 @@ from app.core.errors import ServiceUnavailableError, UpstreamError
 
 
 class AIGatewayClient(Protocol):
-    """Kontrak komunikasi ke OpenRouter AI Gateway (OpenAI-compatible)."""
+    """Kontrak komunikasi ke AI gateway OpenAI-compatible."""
 
     async def complete(
         self,
@@ -33,7 +33,7 @@ def _extract_message_text(content: Any) -> str:
 
 
 class OpenRouterClient:
-    """Klien OpenAI-compatible untuk OpenRouter AI Gateway saja (tanpa logika agent)."""
+    """Klien OpenAI-compatible tanpa logika agent."""
 
     def __init__(self, settings: Settings) -> None:
         self._settings = settings
@@ -47,13 +47,13 @@ class OpenRouterClient:
     ) -> str:
         if not self._settings.is_ai_gateway_configured:
             raise ServiceUnavailableError(
-                "OpenRouter AI Gateway belum dikonfigurasi. Isi OPENROUTER_BASE_URL, OPENROUTER_API_KEY, dan OPENROUTER_DEFAULT_MODEL.",
+                "AI Gateway belum dikonfigurasi. Isi NINEROUTER_BASE_URL, NINEROUTER_API_KEY, dan NINEROUTER_MODEL atau variabel OPENROUTER_*.",
             )
 
-        selected_model = (model or self._settings.openrouter_default_model).strip()
-        url = f"{self._settings.openrouter_base_url.rstrip('/')}/chat/completions"
+        selected_model = (model or self._settings.ai_gateway_model).strip()
+        url = f"{self._settings.ai_gateway_base_url.rstrip('/')}/chat/completions"
         headers: dict[str, str] = {
-            "Authorization": f"Bearer {self._settings.openrouter_api_key}",
+            "Authorization": f"Bearer {self._settings.ai_gateway_api_key}",
             "Content-Type": "application/json",
         }
         if self._settings.openrouter_site_url.strip():
@@ -71,23 +71,23 @@ class OpenRouterClient:
             async with httpx.AsyncClient(timeout=60.0) as client:
                 response = await client.post(url, headers=headers, json=payload)
         except httpx.HTTPError as exc:
-            raise UpstreamError("Tidak dapat menghubungi OpenRouter AI Gateway.") from exc
+            raise UpstreamError("Tidak dapat menghubungi AI Gateway.") from exc
 
         if response.status_code >= 400:
             raise UpstreamError(
-                f"OpenRouter AI Gateway mengembalikan status {response.status_code}.",
+                f"AI Gateway mengembalikan status {response.status_code}.",
             )
 
         data = response.json()
         choices = data.get("choices")
         if not isinstance(choices, list) or not choices:
-            raise UpstreamError("Respons OpenRouter tidak berisi pilihan jawaban.")
+            raise UpstreamError("Respons AI Gateway tidak berisi pilihan jawaban.")
 
         message = choices[0].get("message") if isinstance(choices[0], dict) else None
         raw_content = message.get("content") if isinstance(message, dict) else None
         content = _extract_message_text(raw_content)
         if not content:
-            raise UpstreamError("Respons model dari OpenRouter kosong.")
+            raise UpstreamError("Respons model dari AI Gateway kosong.")
         return content
 
 

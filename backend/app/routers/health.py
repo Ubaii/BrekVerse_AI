@@ -16,7 +16,7 @@ async def health_check(
         app_env=settings.app_env,
         supabase_configured=settings.is_supabase_configured,
         ai_gateway_configured=settings.is_ai_gateway_configured,
-        ai_model=settings.openrouter_default_model,
+        ai_model=settings.ai_gateway_model,
         langgraph_ready=True,
         integrations_connected=0,
     )

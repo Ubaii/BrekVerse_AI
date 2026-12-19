@@ -69,12 +69,17 @@ Template tersedia di `.env.example` (frontend) dan `backend/.env.example` (backe
 | `SUPABASE_ANON_KEY` | Publik (server-side) | Dipakai meneruskan request terautentikasi JWT user ke PostgREST/Storage |
 | `SUPABASE_SERVICE_ROLE_KEY` | **Private / Secret** | Opsional, khusus tugas admin server |
 | `SUPABASE_STORAGE_BUCKET` | Non-secret | Default `documents` |
-| `OPENROUTER_BASE_URL` | Non-secret | Base URL OpenRouter (default `https://openrouter.ai/api/v1`) |
-| `OPENROUTER_API_KEY` | **Private / Secret** | API key OpenRouter Anda |
-| `OPENROUTER_DEFAULT_MODEL` | Non-secret | Default `nvidia/nemotron-3-ultra-550b-a55b:free` |
+| `NINEROUTER_BASE_URL` | Non-secret | Base URL NineRouter OpenAI-compatible (default `http://localhost:20128/v1`) |
+| `NINEROUTER_API_KEY` | **Private / Secret** | API key NineRouter Anda |
+| `NINEROUTER_MODEL` | Non-secret | ID model NineRouter (contoh `gh/gpt-4.1`) |
+| `OPENROUTER_BASE_URL` | Non-secret | Base URL OpenRouter fallback (default `https://openrouter.ai/api/v1`) |
+| `OPENROUTER_API_KEY` | **Private / Secret** | API key OpenRouter fallback |
+| `OPENROUTER_DEFAULT_MODEL` | Non-secret | Model OpenRouter fallback; default `nvidia/nemotron-3-ultra-550b-a55b:free` |
 | `OPENROUTER_SITE_URL` | Non-secret | Header `HTTP-Referer` opsional (default `http://localhost:3000`) |
 | `OPENROUTER_APP_NAME` | Non-secret | Header `X-Title` opsional (default `BrekVerse AI`) |
 | `MAX_UPLOAD_MB` | Non-secret | Batas ukuran unggahan dokumen (default `10`) |
+
+NineRouter digunakan jika variabel `NINEROUTER_*` terisi; jika tidak, backend memakai konfigurasi `OPENROUTER_*` yang lama. Simpan API key di `backend/.env`, jangan di source code atau frontend.
 
 ---
 

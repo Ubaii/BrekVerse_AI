@@ -25,6 +25,10 @@ class Settings(BaseSettings):
     supabase_service_role_key: str = ""
     supabase_storage_bucket: str = "documents"
 
+    ninerouter_base_url: str = ""
+    ninerouter_api_key: str = ""
+    ninerouter_model: str = ""
+
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
     openrouter_api_key: str = ""
     openrouter_default_model: str = "nvidia/nemotron-3-ultra-550b-a55b:free"
@@ -38,11 +42,23 @@ class Settings(BaseSettings):
         return bool(self.supabase_url.strip() and self.supabase_anon_key.strip())
 
     @property
+    def ai_gateway_base_url(self) -> str:
+        return self.ninerouter_base_url.strip() or self.openrouter_base_url.strip()
+
+    @property
+    def ai_gateway_api_key(self) -> str:
+        return self.ninerouter_api_key.strip() or self.openrouter_api_key.strip()
+
+    @property
+    def ai_gateway_model(self) -> str:
+        return self.ninerouter_model.strip() or self.openrouter_default_model.strip()
+
+    @property
     def is_ai_gateway_configured(self) -> bool:
         return bool(
-            self.openrouter_base_url.strip()
-            and self.openrouter_api_key.strip()
-            and self.openrouter_default_model.strip()
+            self.ai_gateway_base_url
+            and self.ai_gateway_api_key
+            and self.ai_gateway_model
         )
 
     @property
