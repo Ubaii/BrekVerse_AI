@@ -15,21 +15,22 @@ FastAPI Backend (backend/)
       ↓
 LangGraph AI Agent (6 tahap + Human-in-the-Loop)
       ↓
-OpenRouter AI Gateway (OpenAI-compatible)
+NineRouter / OpenRouter AI Gateway (OpenAI-compatible)
       ↓
 External AI Model Providers
 ```
 
-Data pengguna disimpan di **Supabase (PostgreSQL + Storage)** dengan **Row Level Security (RLS)** aktif di seluruh tabel dan bucket, sehingga setiap request backend meneruskan JWT pengguna agar akses data terisolasi per akun.
+Data pengguna disimpan di **Supabase (PostgreSQL + Storage)** dengan **Row Level Security (RLS)** aktif di seluruh tabel dan bucket, sehingga setiap request backend meneruskan JWT pengguna agar akses data terisolasi per akun. Untuk pengguna tamu (belum masuk), chat teks ringan melalui route server Next.js (`src/app/api/chat/route.ts`) menggunakan OpenRouter dengan batas 5 prompt gratis.
 
 ---
 
 ## Struktur Repository
 
-- `app/` — Frontend Next.js App Router (workspace, login, register, reset kata sandi `/login/atur-ulang-sandi`).
-- `components/` — Komponen UI (`shadcn/ui`, `sidebar`, `workspace`, `dashboard`, `tasks`, `calendar`, `notes`, `integrations`, `settings`, serta maskot 3D Three.js `Brexa`).
-- `lib/` — Utilitas klien Supabase, preferensi lokal, terjemahan ID/EN (`i18n.ts`), dan helper.
-- `supabase/migrations/0001_initial_schema.sql` — Skema 9 tabel PostgreSQL, trigger `profiles`, kebijakan RLS, dan storage bucket `documents`.
+- `src/app/` — Frontend Next.js App Router (`(dashboard)/` untuk workspace, `auth/` untuk sign-in/sign-up/forgot-password/reset-password/verify-email/callback, dan `api/chat/route.ts` untuk chat tamu).
+- `src/components/` — Komponen UI (`ui/`, `sidebar`, `workspace`, `dashboard`, `tasks`, `calendar`, `notes`, `integrations`, `settings`, serta maskot 3D Three.js `Brexa`).
+- `src/features/auth/` — Komponen, hooks (`useAuth`, `useUser`), schemas, services, dan helper autentikasi Supabase.
+- `src/lib/` — Klien Supabase (`client`, `server`, `middleware`), klien REST backend (`api/backend.ts`), preferensi lokal, terjemahan ID/EN (`i18n.ts`), dan helper.
+- `supabase/migrations/` — Migrasi SQL berurutan (`0001_initial_schema.sql` hingga `0004_tighten_grants_and_storage.sql`): 9 tabel PostgreSQL, trigger `profiles`, hardening RLS/index, table grants, dan storage bucket `documents`.
 - `backend/` — Backend Python FastAPI + LangGraph + PyMuPDF + REST client Supabase + test suite (`pytest`).
 
 ---
@@ -37,13 +38,17 @@ Data pengguna disimpan di **Supabase (PostgreSQL + Storage)** dengan **Row Level
 ## 1. Setup Database Supabase
 
 1. Buka dashboard proyek Supabase Anda -> **SQL Editor**.
-2. Salin seluruh isi [supabase/migrations/0001_initial_schema.sql](supabase/migrations/0001_initial_schema.sql) lalu jalankan (**Run**).
+2. Jalankan seluruh file migrasi secara berurutan:
+   - `supabase/migrations/0001_initial_schema.sql`
+   - `supabase/migrations/0002_harden_rls_and_indexes.sql`
+   - `supabase/migrations/0003_grant_table_privileges.sql`
+   - `supabase/migrations/0004_tighten_grants_and_storage.sql`
 3. Verifikasi bahwa tabel berikut terbuat dengan RLS aktif:
    - `profiles`, `tasks`, `notes`, `calendar_events`, `conversations`, `messages`, `documents`, `agent_approvals`, `activity_logs`
    - Storage bucket privat `documents` dengan policy per folder `<user_id>/...`.
 4. Di Supabase **Project Settings -> API**, salin:
    - **Project URL**
-   - **anon public key**
+   - **Publishable key** (helper juga menerima nama legacy `NEXT_PUBLIC_SUPABASE_ANON_KEY`)
    - *(Opsional)* **service_role key** (jangan pernah taruh di frontend atau file yang di-commit).
 
 ---
@@ -56,8 +61,10 @@ Template tersedia di `.env.example` (frontend) dan `backend/.env.example` (backe
 | Variabel | Sifat | Keterangan |
 | --- | --- | --- |
 | `NEXT_PUBLIC_SUPABASE_URL` | Publik | Project URL Supabase Anda |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Publik (dijaga RLS) | Anon key Supabase |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Publik (dijaga RLS) | Publishable key Supabase (fallback: `NEXT_PUBLIC_SUPABASE_ANON_KEY`) |
 | `NEXT_PUBLIC_API_BASE_URL` | Publik | URL backend FastAPI (default `http://localhost:8000`) |
+| `OPENROUTER_API_KEY` | **Private / Secret** | Opsional; dipakai route server `/api/chat` untuk chat tamu (tanpa prefix `NEXT_PUBLIC_`; fallback: `API-KEY-OPENROUTER`) |
+| `OPENROUTER_MODEL` | Non-secret | Opsional; model route `/api/chat` tamu (default `openrouter/auto`) |
 
 ### Backend (`backend/.env`)
 | Variabel | Sifat | Keterangan |
