@@ -50,10 +50,12 @@ Dikembangkan oleh **Team Brekfamsnnx**.
 
 Bagian ini menjelaskan kondisi nyata repository, bukan target. Jangan tertukar dengan visi produk di bawah.
 
-- Repo ini saat ini berisi **frontend Next.js App Router** saja: TypeScript, Tailwind CSS v4, shadcn/ui (`components/ui/*`), lucide-react.
-- **Belum ada** backend FastAPI, LangGraph, database, maupun integrasi eksternal di repository ini. File seperti `app/api/*`, `agents/*`, `services/*`, `migrations/*` tidak ada.
+- Repo ini berisi **frontend Next.js App Router** (TypeScript, Tailwind CSS v4, shadcn/ui `components/ui/*`, lucide-react, Three.js) serta **backend FastAPI + LangGraph** di `backend/` dan **migrasi skema Supabase** di `supabase/migrations/0001_initial_schema.sql` dan `0002_harden_rls_and_indexes.sql`.
+- Test suite backend tersedia di `backend/tests/` (`pytest`).
+- Halaman workspace frontend (`chat`, `dashboard`, `tasks`, `calendar`, `notes`, `settings/model`) sudah terhubung ke endpoint REST backend melalui `lib/api/backend.ts` (menggunakan JWT Supabase Auth), sementara `integrations` masih menampilkan status belum terhubung dan seluruh halaman tetap menampilkan empty state jujur saat pengguna belum masuk atau backend/env (`NEXT_PUBLIC_SUPABASE_*`, `SUPABASE_*`, `OPENROUTER_*`) belum berjalan.
+- Integrasi eksternal (Google Calendar, Gmail, WhatsApp, Notion) belum diimplementasikan.
 - Jangan membuat asumsi tentang file, endpoint, tabel, environment variable, atau konfigurasi yang tidak bisa diverifikasi di repo. Periksa dulu dengan membaca file.
-- Sebelum menambah dependency baru, periksa `package.json` dan gunakan yang sudah terpasang bila memungkinkan.
+- Sebelum menambah dependency baru, periksa `package.json` atau `backend/requirements.txt` dan gunakan yang sudah terpasang bila memungkinkan.
 - Halaman yang tampilannya sudah ada tetapi belum punya data backend wajib menampilkannya secara jujur (lihat §7) — jangan isi dengan data palsu.
 
 ---
@@ -81,9 +83,9 @@ BrekVerse AI **bukan sekadar chatbot**. Target sistem adalah agent yang mampu me
 
 ### AI System (target)
 - **LangGraph** — agent orchestration (planning, tool calling, state, approval).
-- **9Router** — AI Gateway saja.
+- **OpenRouter** — AI Gateway saja (model default `nvidia/nemotron-3-ultra-550b-a55b:free`).
 - OpenAI-compatible API untuk komunikasi ke model.
-- Model mengikuti provider/model yang tersedia di 9Router.
+- Model mengikuti provider/model yang dikonfigurasi di OpenRouter.
 
 ### Document Processing (target)
 - PyMuPDF dan library pemrosesan dokumen Python.
@@ -106,14 +108,14 @@ FastAPI Backend
       ↓
 LangGraph AI Agent
       ↓
-9Router AI Gateway
+OpenRouter AI Gateway
       ↓
 External AI Model Providers
 ```
 
 Backend bertanggung jawab atas: autentikasi & otorisasi, operasi database, pemrosesan dokumen, task management, calendar management, tool execution, human approval, dan integrasi API.
 
-**Penting:** 9Router **hanya** gateway model. Jangan menaruh logika agent, planning, tool calling, atau approval di 9Router maupun di frontend. Semua itu milik backend (LangGraph). Frontend hanya memanggil API backend dan menampilkan state.
+**Penting:** OpenRouter **hanya** gateway model. Jangan menaruh logika agent, planning, tool calling, atau approval di OpenRouter maupun di frontend. Semua itu milik backend (LangGraph). Frontend hanya memanggil API backend dan menampilkan state.
 
 ---
 

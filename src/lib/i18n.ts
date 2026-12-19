@@ -491,12 +491,20 @@ const ADDITIONAL_ENGLISH_COPY: Record<string, string> = {
     "Steps that must be completed before AI can respond in chat.",
   "Jalankan backend agent dan hubungkan ke database.":
     "Run the agent backend and connect it to the database.",
+  "Konfigurasi OpenRouter sebagai gateway model.":
+    "Configure OpenRouter as the model gateway.",
   "Konfigurasi 9Router sebagai gateway untuk alur agent.":
     "Configure 9Router as the gateway for agent workflows.",
+  "Konfigurasi NineRouter atau OpenRouter sebagai gateway model.":
+    "Configure NineRouter or OpenRouter as the model gateway.",
   "Pilih model default lewat backend, bukan dari frontend.":
     "Select the default model through the backend, not the frontend.",
   "Aktifkan persetujuan pengguna untuk setiap tindakan sensitif.":
     "Require user approval for every sensitive action.",
+  "Frontend tidak akan menyimpan kunci API dan tidak akan memanggil penyedia model secara langsung. Semua lalu lintas model melewati backend dan OpenRouter.":
+    "The frontend will not store API keys or call model providers directly. All model traffic goes through the backend and OpenRouter.",
+  "Frontend tidak menyimpan kunci API dan tidak memanggil penyedia model secara langsung. Lalu lintas agent melewati backend (NineRouter/OpenRouter) dan chat tamu melewati route server OpenRouter.":
+    "The frontend does not store API keys or call model providers directly. Agent traffic goes through the backend (NineRouter/OpenRouter) and guest chat uses the OpenRouter server route.",
   "Chat teks memakai OpenRouter melalui route server; kunci API tidak dikirim ke browser. Backend agent dan tindakan tool masih belum tersedia.":
     "Text chat uses OpenRouter through a server route; the API key is never sent to the browser. The agent backend and tool actions are still unavailable.",
   "Chat teks saat ini memakai OpenRouter.":
@@ -504,6 +512,13 @@ const ADDITIONAL_ENGLISH_COPY: Record<string, string> = {
   "Agent belum tersambung; chat teks memakai OpenRouter.":
     "The agent is not connected; text chat uses OpenRouter.",
   "Gateway agent 9Router": "9Router agent gateway",
+  "Gateway AI (NineRouter / OpenRouter)": "AI Gateway (NineRouter / OpenRouter)",
+  "Gateway model melalui backend FastAPI; chat tamu memakai OpenRouter.":
+    "Model gateway via FastAPI backend; guest chat uses OpenRouter.",
+  "Gateway model melalui backend FastAPI (NineRouter utama, OpenRouter fallback).":
+    "Model gateway via FastAPI backend (NineRouter primary, OpenRouter fallback).",
+  "LangGraph + gateway AI siap dengan persetujuan pengguna.":
+    "LangGraph + AI gateway ready with user approval.",
   "Permintaan tidak diizinkan.": "Request not allowed.",
   "Permintaan terlalu besar.": "The request is too large.",
   "Tidak dapat memverifikasi sesi akun.":
@@ -741,7 +756,7 @@ const ADDITIONAL_ENGLISH_COPY: Record<string, string> = {
   "FastAPI dan LangGraph untuk merencanakan serta menjalankan tool.":
     "FastAPI and LangGraph to plan and run tools.",
   "Belum berjalan": "Not running",
-  "Gateway 9Router": "9Router gateway",
+  "Gateway OpenRouter": "OpenRouter gateway",
   "Alamat gateway dan koneksi ke penyedia model.":
     "Gateway address and connection to model providers.",
   "Kunci API": "API key",
@@ -827,7 +842,7 @@ const ADDITIONAL_ENGLISH_COPY: Record<string, string> = {
   "Sudah punya akun?": "Already have an account?",
   "Belum punya akun?": "Don't have an account?",
   Daftar: "Sign up",
-  "":
+  "Kata sandi dikirim langsung ke Supabase Auth lewat HTTPS dan tidak disimpan di aplikasi ini.":
     "Passwords are sent directly to Supabase Auth over HTTPS and are not stored in this app.",
   "Masuk atau daftar BrekVerse AI": "Sign in or create a BrekVerse AI account",
   Tutup: "Close",
@@ -898,8 +913,21 @@ const ADDITIONAL_ENGLISH_COPY: Record<string, string> = {
     "Connects BrekVerse to services such as Google Calendar, Gmail, WhatsApp, and Notion. Every connection requires user permission and can be revoked at any time. No services are connected yet.",
   "Mengatur tampilan, preferensi chat, Brexa, privasi, model AI, dan integrasi. Beberapa pengaturan masih menunggu dukungan backend.":
     "Manages appearance, chat preferences, Brexa, privacy, AI models, and integrations. Some settings are still waiting for backend support.",
-  "Masuk atau buat akun untuk menyimpan tugas, catatan, dan riwayat percakapan secara pribadi. Saat ini autentikasi belum terhubung ke backend.":
-    "Sign in or create an account to privately save tasks, notes, and conversation history. Authentication is not connected to the backend yet.",
+  "Masuk atau buat akun lewat Supabase Auth untuk menyimpan tugas, catatan, dan riwayat percakapan secara pribadi.":
+    "Sign in or create an account via Supabase Auth to privately save tasks, notes, and conversation history.",
+  "Buat kata sandi baru": "Create a new password",
+  "Masukkan kata sandi baru untuk akun BrekVerse AI milikmu.":
+    "Enter a new password for your BrekVerse AI account.",
+  "Memeriksa tautan atur ulang...": "Checking reset link...",
+  "Tautan atur ulang tidak valid atau sudah kedaluwarsa. Minta tautan baru dari halaman masuk.":
+    "The reset link is invalid or has expired. Request a new link from the sign-in page.",
+  "Kata sandi baru": "New password",
+  "Ulangi kata sandi baru": "Repeat new password",
+  "Simpan kata sandi baru": "Save new password",
+  "Kata sandi diperbarui": "Password updated",
+  "Kata sandi barumu sudah aktif. Kamu bisa langsung melanjutkan ke aplikasi.":
+    "Your new password is active. You can continue to the app.",
+  "Lanjut ke aplikasi": "Continue to app",
   "Lampirkan dokumen atau foto dari perangkat. File bisa dipratinjau di chat, tetapi belum dapat dianalisis atau dikirim ke AI karena backend dokumen belum tersedia.":
     "Attach a document or photo from your device. Files can be previewed in chat, but cannot yet be analyzed or sent to AI because the document backend is not available.",
   "Tombol ini membuka navigasi di layar kecil. Di layar lebar, sidebar sudah terlihat sehingga tombol menu disembunyikan. Setelah navigasi terbuka, pilih menu yang kamu inginkan dan aku akan terbang menjelaskan bagiannya.":
@@ -1039,6 +1067,109 @@ const ADDITIONAL_ENGLISH_COPY: Record<string, string> = {
   "Komposisi tugas": "Task composition",
   "Status pengerjaan dan prioritas": "Progress status and priority",
   "Belum ada data tugas": "No task data yet",
+  "Terhubung ke Supabase": "Connected to Supabase",
+  "Backend belum terhubung": "Backend not connected",
+  "Tersimpan di akunmu": "Saved to your account",
+  "Status belum selesai & dikerjakan": "To-do & in-progress tasks",
+  "Belum ada deadline terdekat": "No upcoming due date",
+  "Daftar tugas tersimpan di akun BrekVerse AI.":
+    "Tasks are saved in your BrekVerse AI account.",
+  "Masuk terlebih dahulu untuk menyimpan tugas.":
+    "Sign in first to save tasks.",
+  "Masuk terlebih dahulu untuk menambah tugas.":
+    "Sign in first to add tasks.",
+  "Contoh: Tugas Resume Jurnal": "Example: Journal Summary Assignment",
+  Opsional: "Optional",
+  "Menyimpan...": "Saving...",
+  Simpan: "Save",
+  Hapus: "Delete",
+  "Memuat daftar tugas...": "Loading tasks...",
+  "Klik Tambah tugas di atas atau minta Brexa membuatkan tugas lewat chat.":
+    "Click Add task above or ask Brexa to create one through chat.",
+  "Masuk ke akunmu terlebih dahulu untuk menyimpan dan memantau daftar tugas.":
+    "Sign in first to save and track your task list.",
+  "Tugas disimpan ke PostgreSQL Supabase melalui FastAPI dengan Row Level Security.":
+    "Tasks are saved to Supabase PostgreSQL via FastAPI with Row Level Security.",
+  "Masuk untuk memuat dan menyimpan daftar tugas ke akun Supabase milikmu.":
+    "Sign in to load and save tasks to your Supabase account.",
+  "Pengingat deadline akan muncul setelah tugas dengan tanggal tenggat tersimpan.":
+    "Due-date reminders appear once tasks with due dates are saved.",
+  "catatan tersimpan": "saved notes",
+  "Masuk untuk memuat catatan": "Sign in to load notes",
+  "Masuk untuk membuat catatan": "Sign in to create notes",
+  "Memuat catatan...": "Loading notes...",
+  "Tulis judul dan isi di editor sebelah kanan lalu klik Simpan.":
+    "Write a title and content on the right editor, then click Save.",
+  "Masuk terlebih dahulu untuk melihat atau membuat catatan.":
+    "Sign in first to view or create notes.",
+  "Catatan kosong": "Empty note",
+  "Edit catatan": "Edit note",
+  "Catatan disimpan langsung ke akun Supabase milikmu.":
+    "Notes are saved directly to your Supabase account.",
+  "Masuk terlebih dahulu untuk menyimpan catatan.":
+    "Sign in first to save notes.",
+  "Penyimpanan lokal akun aktif": "Account storage active",
+  agenda: "events",
+  "Memuat agenda...": "Loading events...",
+  "Tambahkan agenda untuk tanggal ini di bawah.":
+    "Add an event for this date below.",
+  "Masuk terlebih dahulu untuk menyimpan agenda.":
+    "Sign in first to save events.",
+  "Judul agenda baru": "New event title",
+  "Waktu mulai": "Start time",
+  Tambah: "Add",
+  "Hubungkan Google Calendar": "Connect Google Calendar",
+  "Integrasi Google Calendar belum aktif; agenda disimpan di akun BrekVerse.":
+    "Google Calendar integration is inactive; events are saved in your BrekVerse account.",
+  "Tanya materi, unggah PDF/teks untuk dirangkum, atau minta Brexa menyiapkan rencana belajarmu.":
+    "Ask about coursework, upload a PDF/text file to summarize, or ask Brexa to plan your studies.",
+  "Belum ada percakapan. Masuk terlebih dahulu untuk terhubung ke AI agent.":
+    "No conversations yet. Sign in first to connect to the AI agent.",
+  "Persetujuan tindakan": "Action approval",
+  Dieksekusi: "Executed",
+  Ditolak: "Rejected",
+  Setujui: "Approve",
+  Tolak: "Reject",
+  "Memproses bersama Brexa...": "Processing with Brexa...",
+  "Masuk untuk mengirim pesan dan memproses dokumen bersama AI agent.":
+    "Sign in to send messages and process documents with the AI agent.",
+  "Data tersinkron": "Synced",
+  "Data langsung dari Supabase": "Live data from Supabase",
+  "Memuat...": "Loading...",
+  Berjalan: "Running",
+  Terkonfigurasi: "Configured",
+  "Tersimpan di backend": "Stored on backend",
+  "Aktif (Human-in-the-Loop)": "Active (Human-in-the-Loop)",
+  "Menunggu API key": "Waiting for API key",
+  "Status langsung dari endpoint kesehatan backend.":
+    "Live status from the backend health endpoint.",
+  Siap: "Ready",
+  "Enam tahap orkestrasi LangGraph di backend.":
+    "Six LangGraph orchestration stages on the backend.",
+  "Sebagian aktif": "Partially active",
+  "Backend siap": "Backend ready",
+  "Perlu masuk": "Sign-in required",
+  "Tersimpan di Supabase melalui FastAPI + RLS.":
+    "Saved in Supabase via FastAPI + RLS.",
+  "Masuk untuk memuat dan menyimpan tugas.":
+    "Sign in to load and save tasks.",
+  "Ekstraksi PDF, TXT, MD, dan CSV via PyMuPDF.":
+    "PDF, TXT, MD, and CSV extraction via PyMuPDF.",
+  "Masuk untuk mengunggah dokumen.": "Sign in to upload documents.",
+  "LangGraph + OpenRouter siap dengan persetujuan pengguna.":
+    "LangGraph + OpenRouter ready with user approval.",
+  "Backend berjalan, menunggu API key OpenRouter.":
+    "Backend running, waiting for OpenRouter API key.",
+  "Angka di atas akan terisi setelah masuk dan backend terhubung.":
+    "The numbers above will fill in once signed in and connected to the backend.",
+  "Percakapan terhubung ke LangGraph & OpenRouter.":
+    "Conversations connected to LangGraph & OpenRouter.",
+  "dokumen diproses": "documents processed",
+  "menunggu persetujuan": "awaiting approval",
+  "Tindakan sensitif selalu meminta persetujuanmu.":
+    "Sensitive actions always ask for your approval.",
+  "Agenda disimpan di Supabase; integrasi Google Calendar belum aktif.":
+    "Events are saved in Supabase; Google Calendar integration is not active yet.",
 };
 
 export function translate(language: AppLanguage, source: string): string {

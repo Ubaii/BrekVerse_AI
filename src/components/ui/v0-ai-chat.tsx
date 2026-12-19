@@ -15,8 +15,9 @@ import { useTranslate } from "../../lib/i18n";
 type VercelV0ChatProps = {
   value: string;
   textareaRef: RefObject<HTMLTextAreaElement | null>;
+  canSubmit?: boolean;
   canAttach: boolean;
-  isSending: boolean;
+  isSending?: boolean;
   enterToSend: boolean;
   isRecording: boolean;
   recordingStarting: boolean;
@@ -35,8 +36,9 @@ type VercelV0ChatProps = {
 export function VercelV0Chat({
   value,
   textareaRef,
+  canSubmit = false,
   canAttach,
-  isSending,
+  isSending = false,
   enterToSend,
   isRecording,
   recordingStarting,
@@ -81,6 +83,8 @@ export function VercelV0Chat({
           <PlusIcon size={20} strokeWidth={1.7} aria-hidden="true" />
         </button>
         <Textarea
+          id="chat-composer"
+          name="message"
           ref={textareaRef}
           value={value}
           onChange={(event) => onValueChange(event.target.value)}
@@ -131,7 +135,7 @@ export function VercelV0Chat({
             enterToSend ? "max-[1100px]:grid min-[1101px]:hidden" : "grid",
           )}
           aria-label={t(isSending ? "Mengirim pesan" : "Kirim pesan")}
-          disabled={isSending || !value.trim()}
+          disabled={Boolean(isSending) || (!value.trim() && !canSubmit)}
         >
           <ArrowUpIcon size={17} aria-hidden="true" />
         </button>
