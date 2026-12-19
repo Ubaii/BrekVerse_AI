@@ -1,6 +1,12 @@
 "use client";
 
-import { useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 
 import {
   ArrowRight,
@@ -23,6 +29,19 @@ import {
 } from "lucide-react";
 import { useAppPreferences } from "../../lib/preferences";
 import { useTranslate } from "../../lib/i18n";
+import { useAuthUser } from "../../app/login/_lib/auth";
+import {
+  ApiError,
+  decideApproval,
+  fetchBackendHealth,
+  fetchDashboardSummary,
+  listApprovals,
+  listTasks,
+  type ApprovalItem,
+  type DashboardSummary,
+  type HealthStatus,
+  type TaskItem,
+} from "../../lib/api/backend";
 
 type DashboardProps = {
   onNavigate: (id: string) => void;
@@ -216,7 +235,7 @@ const AGENT_STATUS: {
     icon: Bot,
   },
   {
-    label: "Gateway 9Router",
+    label: "Gateway OpenRouter",
     detail: "Alamat gateway dan koneksi ke penyedia model.",
     status: "Belum terhubung",
     icon: Workflow,
@@ -523,7 +542,11 @@ function InfoRow({
   );
 }
 
-function MetricList({ rows }: { rows: { label: string; note: string }[] }) {
+function MetricList({
+  rows,
+}: {
+  rows: { label: string; note: string; value?: string | number }[];
+}) {
   const t = useTranslate();
   return (
     <ul className="m-0 flex list-none flex-col divide-y divide-[var(--app-line)] p-0">
@@ -541,7 +564,7 @@ function MetricList({ rows }: { rows: { label: string; note: string }[] }) {
             </span>
           </span>
           <span className="shrink-0 text-[13px] text-[var(--app-text-soft)] tabular-nums">
-            —
+            {row.value !== undefined ? row.value : "—"}
           </span>
         </li>
       ))}
@@ -659,6 +682,7 @@ function StreakGrid({ locale }: { locale: string }) {
 export default function Dashboard({ onNavigate }: DashboardProps) {
   const preferences = useAppPreferences();
   const t = useTranslate();
+  const { ready: authReady, user } = useAuthUser();
   const locale = preferences.language === "en" ? "en-US" : "id-ID";
   const weekdays = weekdaysFor(locale);
   const todayStart = useSyncExternalStore(
@@ -681,6 +705,93 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
     useState<DashboardSectionId>("overview");
   const pageRef = useRef<HTMLDivElement>(null);
 
+  const [summaryState, setSummaryState] = useState<DashboardSummary | null>(null);
+  const [tasksState, setTasksState] = useState<TaskItem[]>([]);
+  const [approvalsState, setApprovalsState] = useState<ApprovalItem[]>([]);
+  const [health, setHealth] = useState<HealthStatus | null>(null);
+  const [backendErrorState, setBackendErrorState] = useState<string | null>(null);
+  const [decidingId, setDecidingId] = useState<string | null>(null);
+
+  const summary = user ? summaryState : null;
+  const tasks = user ? tasksState : [];
+  const approvals = user ? approvalsState : [];
+  const backendError = user ? backendErrorState : null;
+  const setSummary = setSummaryState;
+  const setTasks = setTasksState;
+  const setApprovals = setApprovalsState;
+  const setBackendError = setBackendErrorState;
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchBackendHealth()
+      .then((h) => {
+        if (!cancelled) setHealth(h);
+      })
+      .catch(() => {
+        if (!cancelled) setHealth(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!authReady || !user) return;
+
+    let cancelled = false;
+    Promise.all([
+      fetchDashboardSummary(),
+      listTasks(),
+      listApprovals("pending"),
+    ])
+      .then(([sum, taskRows, pendingRows]) => {
+        if (cancelled) return;
+        setSummaryState(sum);
+        setTasksState(taskRows);
+        setApprovalsState(pendingRows);
+        setBackendErrorState(null);
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setBackendErrorState(
+          err instanceof ApiError
+            ? err.message
+            : "Gagal memuat ringkasan dari backend.",
+        );
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, user]);
+
+  const handleDecision = async (
+    approvalId: string,
+    decision: "approve" | "reject",
+  ) => {
+    if (decidingId) return;
+    setDecidingId(approvalId);
+    try {
+      await decideApproval(approvalId, decision);
+      const [sum, taskRows, pendingRows] = await Promise.all([
+        fetchDashboardSummary(),
+        listTasks(),
+        listApprovals("pending"),
+      ]);
+      setSummary(sum);
+      setTasks(taskRows);
+      setApprovals(pendingRows);
+    } catch (err: unknown) {
+      setBackendError(
+        err instanceof ApiError
+          ? err.message
+          : "Gagal memproses persetujuan.",
+      );
+    } finally {
+      setDecidingId(null);
+    }
+  };
+
   // Satu bagian tampil pada satu waktu, jadi tidak perlu menggulir halaman
   // panjang berisi semua panel sekaligus.
   const selectSection = (id: DashboardSectionId) => {
@@ -690,6 +801,68 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
 
   const meta = SECTION_META[activeSection];
   const todayIndex = now ? (now.getDay() + 6) % 7 : -1;
+
+  const kpiValues: Record<string, string> = summary
+    ? {
+        "Tugas aktif": String(summary.active_tasks),
+        "Deadline 7 hari": String(summary.due_in_7_days),
+        "Dokumen diproses": String(summary.documents_processed),
+        "Menunggu persetujuan": String(summary.pending_approvals),
+      }
+    : {};
+
+  const statusRowsWithValues = TASK_STATUS_ROWS.map((row) => ({
+    ...row,
+    value: summary
+      ? row.label === "Belum mulai"
+        ? summary.status_breakdown.todo ?? 0
+        : row.label === "Dikerjakan"
+          ? summary.status_breakdown.in_progress ?? 0
+          : summary.status_breakdown.done ?? 0
+      : undefined,
+  }));
+
+  const priorityRowsWithValues = PRIORITY_ROWS.map((row) => ({
+    ...row,
+    value: summary
+      ? row.label === "Tinggi"
+        ? summary.priority_breakdown.high ?? 0
+        : row.label === "Sedang"
+          ? summary.priority_breakdown.medium ?? 0
+          : summary.priority_breakdown.low ?? 0
+      : undefined,
+  }));
+
+  const maxDaily = summary
+    ? Math.max(1, ...summary.last_7_days.map((d) => d.completed_count))
+    : 1;
+  const activeTasks = tasks.filter((item) => item.status !== "done");
+  const overdueCount = now
+    ? activeTasks.filter(
+        (item) => item.due_at && new Date(item.due_at).getTime() < now.getTime(),
+      ).length
+    : 0;
+  const dueTodayCount = now
+    ? activeTasks.filter((item) => {
+        if (!item.due_at) return false;
+        const d = new Date(item.due_at);
+        return (
+          d.getFullYear() === now.getFullYear() &&
+          d.getMonth() === now.getMonth() &&
+          d.getDate() === now.getDate()
+        );
+      }).length
+    : 0;
+
+  const headerStatus = !authReady
+    ? t("Memeriksa sesi...")
+    : !user
+      ? t("Belum masuk")
+      : backendError
+        ? t("Backend belum terhubung")
+        : summary
+          ? t("Terhubung ke Supabase")
+          : t("Memuat...");
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto" ref={pageRef}>
@@ -721,10 +894,19 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
             ) : null}
             <span className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[var(--app-line)] px-2.5 text-[11px] text-[var(--app-muted)]">
               <CircleHelp size={13} aria-hidden="true" />
-              {t("Pratinjau")}
+              {headerStatus}
             </span>
           </div>
         </header>
+
+        {backendError ? (
+          <p
+            role="alert"
+            className="mb-4 rounded-xl border border-[var(--app-line-strong)] bg-[var(--app-surface)] px-4 py-2.5 text-[12px] text-[var(--app-text-soft)]"
+          >
+            {t(backendError)}
+          </p>
+        ) : null}
 
         <div className="flex min-w-0 flex-col gap-4 lg:flex-row lg:items-start lg:gap-6">
           <aside
@@ -787,7 +969,9 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                         {t("Angka utama dan tren 7 hari terakhir")}
                       </p>
                     </div>
-                    <StatusBadge label="Belum ada data" />
+                    <StatusBadge
+                      label={summary ? "Data tersinkron" : "Belum ada data"}
+                    />
                   </div>
 
                   <div
@@ -797,6 +981,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                   >
                     {KPI.map((item) => {
                       const Icon = item.icon;
+                      const displayVal = kpiValues[item.label] ?? item.value;
                       return (
                         <button
                           key={item.label}
@@ -816,10 +1001,12 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                             />
                           </span>
                           <span className="mt-3 text-[30px] font-semibold leading-none tracking-[-0.03em] text-[var(--app-text-strong)]">
-                            {item.value}
+                            {displayVal}
                           </span>
                           <span className="mt-2 truncate text-[11px] text-[var(--app-muted)]">
-                            {t(item.note)}
+                            {summary
+                              ? t("Data langsung dari Supabase")
+                              : t(item.note)}
                           </span>
                         </button>
                       );
@@ -838,11 +1025,43 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                         <div className="absolute inset-x-0 top-1/3 h-px bg-[var(--app-line)]" />
                         <div className="absolute inset-x-0 top-2/3 h-px bg-[var(--app-line)]" />
                         <div className="absolute inset-x-0 bottom-0 h-px bg-[var(--app-line-strong)]" />
-                        <div className="absolute inset-0 grid place-items-center">
-                          <span className="rounded-md bg-[var(--app-surface)] px-2 py-1 text-[11px] text-[var(--app-muted)]">
-                            {t("Belum ada data tugas")}
-                          </span>
-                        </div>
+                        {summary ? (
+                          <div className="relative z-10 grid h-full grid-cols-7 items-end gap-2 px-2 pb-px pt-2">
+                            {summary.last_7_days.map((day) => {
+                              const pct =
+                                day.completed_count > 0
+                                  ? Math.max(
+                                      14,
+                                      Math.round(
+                                        (day.completed_count / maxDaily) * 100,
+                                      ),
+                                    )
+                                  : 4;
+                              return (
+                                <div
+                                  key={day.date}
+                                  className="flex h-full items-end justify-center"
+                                  title={`${day.date}: ${day.completed_count}`}
+                                >
+                                  <span
+                                    style={{ height: `${pct}%` }}
+                                    className={`w-full max-w-[26px] rounded-t-md ${
+                                      day.completed_count > 0
+                                        ? "bg-[#78b9bd]"
+                                        : "bg-[var(--app-line)]"
+                                    }`}
+                                  />
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <div className="absolute inset-0 grid place-items-center">
+                            <span className="rounded-md bg-[var(--app-surface)] px-2 py-1 text-[11px] text-[var(--app-muted)]">
+                              {t("Belum ada data tugas")}
+                            </span>
+                          </div>
+                        )}
                       </div>
                       <div className="mt-2 grid grid-cols-7 text-center text-[10px] text-[var(--app-muted)]">
                         {weekdays.map((day, index) => (
@@ -876,11 +1095,11 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                       <p className="m-0 mb-2 text-[10.5px] font-medium tracking-[0.05em] text-[var(--app-muted)] uppercase">
                         {t("Status pengerjaan")}
                       </p>
-                      <MetricList rows={TASK_STATUS_ROWS} />
+                      <MetricList rows={statusRowsWithValues} />
                       <p className="mb-2 mt-4 border-t border-[var(--app-line)] pt-3 text-[10.5px] font-medium tracking-[0.05em] text-[var(--app-muted)] uppercase">
                         {t("Prioritas")}
                       </p>
-                      <MetricList rows={PRIORITY_ROWS} />
+                      <MetricList rows={priorityRowsWithValues} />
                     </Panel>
                   </div>
                 </section>
@@ -893,11 +1112,38 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                     action={{ label: "Lihat semua tugas", destination: "tasks" }}
                     onNavigate={onNavigate}
                   >
-                    <EmptyState
-                      title="Belum ada tugas"
-                      description="Tugas belum tersedia karena penyimpanan belum terhubung."
-                      minHeight="min-h-[150px]"
-                    />
+                    {activeTasks.length > 0 ? (
+                      <ul className="m-0 flex list-none flex-col divide-y divide-[var(--app-line)] p-0">
+                        {activeTasks.slice(0, 5).map((task) => (
+                          <li
+                            key={task.id}
+                            className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
+                          >
+                            <span className="min-w-0 truncate text-[12.5px] font-medium text-[var(--app-text)]">
+                              {task.title}
+                            </span>
+                            <span className="shrink-0 text-[11px] text-[var(--app-muted)]">
+                              {task.due_at
+                                ? new Intl.DateTimeFormat(locale, {
+                                    day: "numeric",
+                                    month: "short",
+                                  }).format(new Date(task.due_at))
+                                : task.priority}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <EmptyState
+                        title="Belum ada tugas"
+                        description={
+                          user
+                            ? "Semua tugas selesai atau belum ada tugas yang ditambahkan."
+                            : "Masuk terlebih dahulu untuk melihat daftar tugas."
+                        }
+                        minHeight="min-h-[150px]"
+                      />
+                    )}
                   </Panel>
 
                   <Panel
@@ -920,19 +1166,58 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                     title="Status fitur"
                     description="Yang sudah dan belum tersedia di aplikasi"
                     icon={CircleHelp}
-                    badge="Belum terhubung"
+                    badge={
+                      user && summary
+                        ? "Sebagian aktif"
+                        : health
+                          ? "Backend siap"
+                          : "Belum terhubung"
+                    }
                     onNavigate={onNavigate}
                   >
                     <ul className="m-0 flex list-none flex-col gap-2 p-0">
-                      {FEATURE_STATUS.map((item) => (
-                        <InfoRow
-                          key={item.label}
-                          icon={item.icon}
-                          title={item.label}
-                          detail={item.detail}
-                          status={item.status}
-                        />
-                      ))}
+                      {FEATURE_STATUS.map((item) => {
+                        let liveDetail = item.detail;
+                        let liveStatus = item.status;
+                        if (item.label === "Tugas & deadline") {
+                          if (user && summary) {
+                            liveDetail =
+                              "Tersimpan di Supabase melalui FastAPI + RLS.";
+                            liveStatus = "Aktif";
+                          } else if (health?.supabase_configured) {
+                            liveDetail =
+                              "Masuk untuk memuat dan menyimpan tugas.";
+                            liveStatus = "Perlu masuk";
+                          }
+                        } else if (item.label === "Dokumen") {
+                          if (user && summary) {
+                            liveDetail =
+                              "Ekstraksi PDF, TXT, MD, dan CSV via PyMuPDF.";
+                            liveStatus = "Aktif";
+                          } else if (health) {
+                            liveDetail = "Masuk untuk mengunggah dokumen.";
+                            liveStatus = "Perlu masuk";
+                          }
+                        } else if (item.label === "Agent & persetujuan") {
+                          if (health?.ai_gateway_configured) {
+                            liveDetail =
+                              "LangGraph + OpenRouter siap dengan persetujuan pengguna.";
+                            liveStatus = "Aktif";
+                          } else if (health) {
+                            liveDetail = "Backend berjalan, menunggu API key OpenRouter.";
+                            liveStatus = "Menunggu API key";
+                          }
+                        }
+                        return (
+                          <InfoRow
+                            key={item.label}
+                            icon={item.icon}
+                            title={item.label}
+                            detail={liveDetail}
+                            status={liveStatus}
+                          />
+                        );
+                      })}
                     </ul>
                   </Panel>
 
@@ -956,11 +1241,13 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                   </Panel>
                 </div>
 
-                <p className="m-0 px-1 text-[11px] leading-[1.6] text-[var(--app-muted)]">
-                  {t(
-                    "Angka di atas akan terisi setelah penyimpanan dan backend terhubung.",
-                  )}
-                </p>
+                {!summary ? (
+                  <p className="m-0 px-1 text-[11px] leading-[1.6] text-[var(--app-muted)]">
+                    {t(
+                      "Angka di atas akan terisi setelah masuk dan backend terhubung.",
+                    )}
+                  </p>
+                ) : null}
               </>
             ) : null}
 
@@ -973,17 +1260,24 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                 >
                   <StatTile
                     label="Hari ini"
-                    note="Belum ada tugas tersimpan"
+                    value={summary ? String(dueTodayCount) : "—"}
+                    note={
+                      summary ? "Tenggat hari ini" : "Belum ada tugas tersimpan"
+                    }
                     icon={ListChecks}
                   />
                   <StatTile
                     label="Minggu ini"
-                    note="Menunggu data tugas"
+                    value={summary ? String(summary.due_in_7_days) : "—"}
+                    note={
+                      summary ? "Tenggat 7 hari ke depan" : "Menunggu data tugas"
+                    }
                     icon={CalendarDays}
                   />
                   <StatTile
                     label="Terlambat"
-                    note="Menunggu data tugas"
+                    value={summary ? String(overdueCount) : "—"}
+                    note={summary ? "Melewati tenggat" : "Menunggu data tugas"}
                     icon={Clock}
                   />
                 </section>
@@ -1002,18 +1296,47 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                       <span>{t("Deadline")}</span>
                       <span>{t("Prioritas")}</span>
                     </div>
-                    <div className="grid min-h-[180px] place-items-center px-4 py-6 text-center">
-                      <div className="max-w-[360px]">
-                        <p className="m-0 text-[12px] font-medium text-[var(--app-text-soft)]">
-                          {t("Belum ada tugas")}
-                        </p>
-                        <p className="mb-0 mt-1 text-[11px] leading-relaxed text-[var(--app-muted)]">
-                          {t(
-                            "Tugas akan tampil di tabel ini setelah penyimpanan terhubung. Kamu bisa minta BrekVerse AI mengambil deadline dari dokumen lewat chat.",
-                          )}
-                        </p>
+                    {activeTasks.length > 0 ? (
+                      <ul className="m-0 divide-y divide-[var(--app-line)] p-0 list-none">
+                        {activeTasks.slice(0, 8).map((task) => (
+                          <li
+                            key={task.id}
+                            className="grid items-center gap-2 px-3 py-2.5 text-[12px] sm:grid-cols-[minmax(0,1fr)_140px_110px_100px] sm:gap-3"
+                          >
+                            <span className="truncate font-medium text-[var(--app-text)]">
+                              {task.title}
+                            </span>
+                            <span className="truncate text-[var(--app-muted)]">
+                              {task.course || "—"}
+                            </span>
+                            <span className="text-[var(--app-muted)]">
+                              {task.due_at
+                                ? new Intl.DateTimeFormat(locale, {
+                                    day: "numeric",
+                                    month: "short",
+                                  }).format(new Date(task.due_at))
+                                : "—"}
+                            </span>
+                            <span className="text-[var(--app-text-soft)] capitalize">
+                              {task.priority}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <div className="grid min-h-[180px] place-items-center px-4 py-6 text-center">
+                        <div className="max-w-[360px]">
+                          <p className="m-0 text-[12px] font-medium text-[var(--app-text-soft)]">
+                            {t("Belum ada tugas")}
+                          </p>
+                          <p className="mb-0 mt-1 text-[11px] leading-relaxed text-[var(--app-muted)]">
+                            {t(
+                              "Tugas akan tampil di tabel ini setelah penyimpanan terhubung. Kamu bisa minta BrekVerse AI mengambil deadline dari dokumen lewat chat.",
+                            )}
+                          </p>
+                        </div>
                       </div>
-                    </div>
+                    )}
                   </div>
                 </Panel>
 
@@ -1024,7 +1347,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                     icon={BarChart3}
                     onNavigate={onNavigate}
                   >
-                    <MetricList rows={PRIORITY_ROWS} />
+                    <MetricList rows={priorityRowsWithValues} />
                   </Panel>
 
                   <Panel
@@ -1033,7 +1356,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                     icon={CheckCircle2}
                     onNavigate={onNavigate}
                   >
-                    <MetricList rows={TASK_STATUS_ROWS} />
+                    <MetricList rows={statusRowsWithValues} />
                   </Panel>
                 </div>
 
@@ -1077,17 +1400,38 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                 >
                   <StatTile
                     label="Streak saat ini"
-                    note="Belum ada hari tercatat"
+                    value={summary ? String(summary.streak_days) : "—"}
+                    note={
+                      summary
+                        ? "Hari berturut-turut selesai tugas"
+                        : "Belum ada hari tercatat"
+                    }
                     icon={Flame}
                   />
                   <StatTile
                     label="Rekor terbaik"
-                    note="Belum ada rekor"
+                    value={summary ? String(summary.streak_days) : "—"}
+                    note={
+                      summary ? "Streak aktif terukur" : "Belum ada rekor"
+                    }
                     icon={CheckCircle2}
                   />
                   <StatTile
                     label="Hari aktif minggu ini"
-                    note="Belum ada hari aktif"
+                    value={
+                      summary
+                        ? String(
+                            summary.last_7_days.filter(
+                              (d) => d.completed_count > 0,
+                            ).length,
+                          )
+                        : "—"
+                    }
+                    note={
+                      summary
+                        ? "Dari 7 hari terakhir"
+                        : "Belum ada hari aktif"
+                    }
                     icon={CalendarDays}
                   />
                 </section>
@@ -1097,12 +1441,12 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                     title="Streak saat ini"
                     description="Hari berturut-turut kamu menyelesaikan tugas"
                     icon={Flame}
-                    badge="Belum tercatat"
+                    badge={summary ? "Aktif" : "Belum tercatat"}
                     onNavigate={onNavigate}
                   >
                     <div className="flex items-end gap-2">
                       <span className="text-[44px] font-semibold leading-none tracking-[-0.03em] text-[var(--app-text-strong)]">
-                        —
+                        {summary ? summary.streak_days : "—"}
                       </span>
                       <span className="pb-1.5 text-[12px] text-[var(--app-muted)]">
                         {t("hari berturut-turut")}
@@ -1162,17 +1506,37 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                 >
                   <StatTile
                     label="Tugas selesai"
-                    note="Menunggu data tugas"
+                    value={summary ? String(summary.completed_tasks) : "—"}
+                    note={
+                      summary ? "Total tugas berstatus selesai" : "Menunggu data tugas"
+                    }
                     icon={CheckCircle2}
                   />
                   <StatTile
-                    label="Sesi belajar"
-                    note="Belum ada sesi tercatat"
+                    label="Dokumen diproses"
+                    value={summary ? String(summary.documents_processed) : "—"}
+                    note={
+                      summary
+                        ? "PDF & teks siap dirujuk"
+                        : "Belum ada sesi tercatat"
+                    }
                     icon={BookOpen}
                   />
                   <StatTile
                     label="Rata-rata per hari"
-                    note="Belum ada data 7 hari"
+                    value={
+                      summary
+                        ? (
+                            summary.last_7_days.reduce(
+                              (acc, item) => acc + item.completed_count,
+                              0,
+                            ) / 7
+                          ).toFixed(1)
+                        : "—"
+                    }
+                    note={
+                      summary ? "Rata-rata 7 hari terakhir" : "Belum ada data 7 hari"
+                    }
                     icon={BarChart3}
                   />
                 </section>
@@ -1189,11 +1553,45 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                       <div className="absolute inset-x-0 top-1/3 h-px bg-[var(--app-line)]" />
                       <div className="absolute inset-x-0 top-2/3 h-px bg-[var(--app-line)]" />
                       <div className="absolute inset-x-0 bottom-0 h-px bg-[var(--app-line-strong)]" />
-                      <div className="absolute inset-0 grid place-items-center">
-                        <span className="rounded-md bg-[var(--app-surface)] px-2 py-1 text-[11px] text-[var(--app-muted)]">
-                          {t("Grafik terisi setelah ada tugas selesai")}
-                        </span>
-                      </div>
+                      {summary ? (
+                        <div className="relative z-10 grid h-full grid-cols-7 items-end gap-3 px-2 pb-px pt-3">
+                          {summary.last_7_days.map((day) => {
+                            const pct =
+                              day.completed_count > 0
+                                ? Math.max(
+                                    10,
+                                    Math.round(
+                                      (day.completed_count / maxDaily) * 100,
+                                    ),
+                                  )
+                                : 3;
+                            return (
+                              <div
+                                key={day.date}
+                                className="flex h-full flex-col items-center justify-end gap-1"
+                              >
+                                <span className="text-[10px] text-[var(--app-muted)] tabular-nums">
+                                  {day.completed_count}
+                                </span>
+                                <span
+                                  style={{ height: `${pct}%` }}
+                                  className={`w-full max-w-[30px] rounded-t-md ${
+                                    day.completed_count > 0
+                                      ? "bg-[#78b9bd]"
+                                      : "bg-[var(--app-line)]"
+                                  }`}
+                                />
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div className="absolute inset-0 grid place-items-center">
+                          <span className="rounded-md bg-[var(--app-surface)] px-2 py-1 text-[11px] text-[var(--app-muted)]">
+                            {t("Grafik terisi setelah ada tugas selesai")}
+                          </span>
+                        </div>
+                      )}
                     </div>
                     <div className="mt-2 grid grid-cols-7 text-center text-[10px] text-[var(--app-muted)]">
                       {weekdays.map((d, i) => (
@@ -1252,9 +1650,13 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
               <>
                 <Panel
                   title="Alur kerja AI agent"
-                  description="Rangkaian tahap yang direncanakan; backend belum terhubung."
+                  description={
+                    health
+                      ? "Enam tahap orkestrasi LangGraph di backend."
+                      : "Rangkaian tahap yang direncanakan; backend belum terhubung."
+                  }
                   icon={Workflow}
-                  badge="Backend belum terhubung"
+                  badge={health ? "Siap" : "Backend belum terhubung"}
                   onNavigate={onNavigate}
                 >
                   <ol className="m-0 grid list-none grid-cols-2 gap-2 p-0 sm:grid-cols-3 min-[1150px]:grid-cols-6">
@@ -1285,15 +1687,25 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                     onNavigate={onNavigate}
                   >
                     <ul className="m-0 flex list-none flex-col gap-2 p-0">
-                      {AGENT_STATUS.map((item) => (
-                        <InfoRow
-                          key={item.label}
-                          icon={item.icon}
-                          title={item.label}
-                          detail={item.detail}
-                          status={item.status}
-                        />
-                      ))}
+                      {AGENT_STATUS.map((item) => {
+                        const liveStatus =
+                          item.label === "Backend agent" && health
+                            ? "Berjalan"
+                            : item.label === "Gateway OpenRouter" && health
+                              ? health.ai_gateway_configured
+                                ? "Terkonfigurasi"
+                                : "Menunggu API key"
+                              : item.status;
+                        return (
+                          <InfoRow
+                            key={item.label}
+                            icon={item.icon}
+                            title={item.label}
+                            detail={item.detail}
+                            status={liveStatus}
+                          />
+                        );
+                      })}
                     </ul>
                   </Panel>
 
@@ -1341,11 +1753,51 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                     icon={ShieldCheck}
                     onNavigate={onNavigate}
                   >
-                    <EmptyState
-                      title="Tidak ada tindakan menunggu persetujuan"
-                      description="Agent selalu minta izinmu sebelum mengubah data, mengirim pesan, atau membuat event di layanan luar."
-                      minHeight="min-h-[150px]"
-                    />
+                    {approvals.length > 0 ? (
+                      <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
+                        {approvals.map((item) => (
+                          <li
+                            key={item.id}
+                            className="rounded-lg border border-[var(--app-line-strong)] p-3"
+                          >
+                            <p className="m-0 text-[12.5px] font-medium text-[var(--app-text)]">
+                              {item.summary}
+                            </p>
+                            <p className="mb-0 mt-1 text-[11px] text-[var(--app-muted)]">
+                              Tool: {item.tool_name}
+                            </p>
+                            <div className="mt-2.5 flex gap-2">
+                              <button
+                                type="button"
+                                disabled={decidingId === item.id}
+                                onClick={() =>
+                                  void handleDecision(item.id, "approve")
+                                }
+                                className="inline-flex h-8 cursor-pointer items-center rounded-lg bg-[var(--app-contrast)] px-3 text-[11.5px] font-medium text-[var(--app-contrast-text)] transition-opacity hover:opacity-90 disabled:opacity-60"
+                              >
+                                {t("Setujui")}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={decidingId === item.id}
+                                onClick={() =>
+                                  void handleDecision(item.id, "reject")
+                                }
+                                className="inline-flex h-8 cursor-pointer items-center rounded-lg border border-[var(--app-line-strong)] px-3 text-[11.5px] text-[var(--app-text-soft)] transition-colors hover:bg-[var(--app-hover)] disabled:opacity-60"
+                              >
+                                {t("Tolak")}
+                              </button>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <EmptyState
+                        title="Tidak ada tindakan menunggu persetujuan"
+                        description="Agent selalu minta izinmu sebelum mengubah data, mengirim pesan, atau membuat event di layanan luar."
+                        minHeight="min-h-[150px]"
+                      />
+                    )}
                   </Panel>
 
                   <Panel
@@ -1394,11 +1846,38 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                   action={{ label: "Mulai dari chat", destination: "chat" }}
                   onNavigate={onNavigate}
                 >
-                  <EmptyState
-                    title="Belum ada aktivitas"
-                    description="Riwayat aktivitas belum tersedia karena penyimpanan akun belum terhubung."
-                    minHeight="min-h-[180px]"
-                  />
+                  {summary && summary.recent_activities.length > 0 ? (
+                    <ul className="m-0 flex list-none flex-col divide-y divide-[var(--app-line)] p-0">
+                      {summary.recent_activities.map((act) => (
+                        <li
+                          key={act.id}
+                          className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
+                        >
+                          <span className="min-w-0 text-[12px] text-[var(--app-text)]">
+                            {act.summary}
+                          </span>
+                          <span className="shrink-0 text-[11px] text-[var(--app-muted)]">
+                            {new Intl.DateTimeFormat(locale, {
+                              day: "numeric",
+                              month: "short",
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            }).format(new Date(act.created_at))}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <EmptyState
+                      title="Belum ada aktivitas"
+                      description={
+                        user
+                          ? "Belum ada aktivitas yang tercatat di akunmu."
+                          : "Riwayat aktivitas belum tersedia karena kamu belum masuk."
+                      }
+                      minHeight="min-h-[180px]"
+                    />
+                  )}
                 </Panel>
 
                 <section
@@ -1407,6 +1886,20 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                 >
                   {RECENT_CATEGORIES.map((item) => {
                     const Icon = item.icon;
+                    let liveDetail = item.detail;
+                    if (user && summary) {
+                      if (item.label === "Chat") {
+                        liveDetail =
+                          "Percakapan terhubung ke LangGraph & OpenRouter.";
+                      } else if (item.label === "Dokumen") {
+                        liveDetail = `${summary.documents_processed} ${t("dokumen diproses")}.`;
+                      } else if (item.label === "Eksekusi agent") {
+                        liveDetail =
+                          summary.pending_approvals > 0
+                            ? `${summary.pending_approvals} ${t("menunggu persetujuan")}.`
+                            : "Tindakan sensitif selalu meminta persetujuanmu.";
+                      }
+                    }
                     return (
                       <div
                         key={item.label}
@@ -1425,7 +1918,9 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                           </span>
                         </span>
                         <p className="mb-0 mt-2 flex-1 text-[11px] leading-[1.5] text-[var(--app-muted)]">
-                          {t(item.detail)}
+                          {item.label === "Dokumen" || item.label === "Eksekusi agent"
+                            ? liveDetail
+                            : t(liveDetail)}
                         </p>
                         <button
                           type="button"

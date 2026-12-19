@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -9,7 +9,17 @@ import {
   Clock3,
   ListChecks,
   Plug,
+  Plus,
+  Trash2,
 } from "lucide-react";
+import { useAuthUser } from "../../app/login/_lib/auth";
+import {
+  ApiError,
+  createCalendarEvent,
+  deleteCalendarEvent,
+  listCalendarEvents,
+  type CalendarEventItem,
+} from "../../lib/api/backend";
 import { useAppPreferences } from "../../lib/preferences";
 import { useTranslate } from "../../lib/i18n";
 
@@ -60,11 +70,12 @@ type CalendarProps = {
 export default function Calendar({ onNavigate }: CalendarProps) {
   const preferences = useAppPreferences();
   const t = useTranslate();
+  const { ready: authReady, user } = useAuthUser();
   const locale = preferences.language === "en" ? "en-US" : "id-ID";
   const todaySnapshot = useSyncExternalStore(
     subscribeToToday,
     getTodaySnapshot,
-    () => ""
+    () => "",
   );
   const [yearText, monthText, dayText] = todaySnapshot.split("-");
   const today = todaySnapshot
@@ -78,6 +89,49 @@ export default function Calendar({ onNavigate }: CalendarProps) {
   const [selectedDay, setSelectedDay] = useState<number | null>(null);
   const [view, setView] = useState<CalendarView>("month");
 
+  const [eventsState, setEventsState] = useState<CalendarEventItem[]>([]);
+  const [settledUserId, setSettledUserId] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [errorState, setErrorState] = useState<string | null>(null);
+  const [newTitle, setNewTitle] = useState("");
+  const [newTime, setNewTime] = useState("09:00");
+
+  const events = user ? eventsState : [];
+  const error = user ? errorState : null;
+  const loading = Boolean(authReady && user && settledUserId !== user.id);
+  const setEvents = setEventsState;
+  const setError = setErrorState;
+
+  useEffect(() => {
+    if (!authReady || !user) return;
+
+    let cancelled = false;
+    const currentUserId = user.id;
+
+    listCalendarEvents()
+      .then((rows) => {
+        if (!cancelled) {
+          setEventsState(rows);
+          setErrorState(null);
+        }
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setErrorState(
+          err instanceof ApiError
+            ? err.message
+            : "Gagal memuat agenda kalender.",
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setSettledUserId(currentUserId);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, user]);
+
   const visibleMonth = today
     ? new Date(today.year, today.month + monthOffset, 1)
     : null;
@@ -85,10 +139,11 @@ export default function Calendar({ onNavigate }: CalendarProps) {
     ? new Date(
         visibleMonth.getFullYear(),
         visibleMonth.getMonth() + 1,
-        0
+        0,
       ).getDate()
     : 0;
-  const selected = selectedDay ?? (monthOffset === 0 ? today?.day ?? null : null);
+  const selected =
+    selectedDay ?? (monthOffset === 0 ? today?.day ?? null : null);
   const selectedDate =
     visibleMonth && selected
       ? new Date(visibleMonth.getFullYear(), visibleMonth.getMonth(), selected)
@@ -101,14 +156,14 @@ export default function Calendar({ onNavigate }: CalendarProps) {
     : t("Memuat kalender...");
   const weekdays = Array.from({ length: 7 }, (_, index) =>
     new Intl.DateTimeFormat(locale, { weekday: "short" }).format(
-      new Date(2025, 0, index + 5)
-    )
+      new Date(2025, 0, index + 5),
+    ),
   );
 
   const selectDate = (date: Date) => {
     if (!today) return;
     setMonthOffset(
-      (date.getFullYear() - today.year) * 12 + date.getMonth() - today.month
+      (date.getFullYear() - today.year) * 12 + date.getMonth() - today.month,
     );
     setSelectedDay(date.getDate());
   };
@@ -124,6 +179,75 @@ export default function Calendar({ onNavigate }: CalendarProps) {
     setView("day");
   };
 
+  const eventsByDay = new Map<string, CalendarEventItem[]>();
+  events.forEach((item) => {
+    const key = dateKey(new Date(item.starts_at));
+    const current = eventsByDay.get(key) ?? [];
+    current.push(item);
+    eventsByDay.set(key, current);
+  });
+
+  const selectedDayEvents = selectedDate
+    ? eventsByDay.get(dateKey(selectedDate)) ?? []
+    : [];
+
+  const handleAddEvent = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!user || !selectedDate || saving) return;
+
+    const cleanedTitle = newTitle.trim();
+    if (!cleanedTitle) return;
+
+    const [hourStr, minuteStr] = newTime.split(":");
+    const start = new Date(
+      selectedDate.getFullYear(),
+      selectedDate.getMonth(),
+      selectedDate.getDate(),
+      Number(hourStr) || 9,
+      Number(minuteStr) || 0,
+      0,
+    );
+    const end = new Date(start.getTime() + 60 * 60 * 1000);
+
+    setSaving(true);
+    setError(null);
+    try {
+      const created = await createCalendarEvent({
+        title: cleanedTitle,
+        starts_at: start.toISOString(),
+        ends_at: end.toISOString(),
+      });
+      setEvents((prev) =>
+        [...prev, created].sort((a, b) =>
+          a.starts_at.localeCompare(b.starts_at),
+        ),
+      );
+      setNewTitle("");
+    } catch (err: unknown) {
+      setError(
+        err instanceof ApiError ? err.message : "Gagal menyimpan agenda.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteEvent = async (eventId: string) => {
+    if (!user || saving) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await deleteCalendarEvent(eventId);
+      setEvents((prev) => prev.filter((item) => item.id !== eventId));
+    } catch (err: unknown) {
+      setError(
+        err instanceof ApiError ? err.message : "Gagal menghapus agenda.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const monthDays = visibleMonth
     ? (() => {
         const firstWeekday = visibleMonth.getDay();
@@ -131,7 +255,7 @@ export default function Calendar({ onNavigate }: CalendarProps) {
         const gridStart = new Date(
           visibleMonth.getFullYear(),
           visibleMonth.getMonth(),
-          1 - firstWeekday
+          1 - firstWeekday,
         );
         return Array.from(
           { length: totalCells },
@@ -139,8 +263,8 @@ export default function Calendar({ onNavigate }: CalendarProps) {
             new Date(
               gridStart.getFullYear(),
               gridStart.getMonth(),
-              gridStart.getDate() + index
-            )
+              gridStart.getDate() + index,
+            ),
         );
       })()
     : [];
@@ -150,15 +274,23 @@ export default function Calendar({ onNavigate }: CalendarProps) {
         const sunday = new Date(
           selectedDate.getFullYear(),
           selectedDate.getMonth(),
-          selectedDate.getDate() - selectedDate.getDay()
+          selectedDate.getDate() - selectedDate.getDay(),
         );
         return new Date(
           sunday.getFullYear(),
           sunday.getMonth(),
-          sunday.getDate() + index
+          sunday.getDate() + index,
         );
       })
     : [];
+
+  const statusBadge = !authReady
+    ? t("Memeriksa sesi...")
+    : !user
+      ? t("Belum masuk")
+      : error
+        ? t("Backend belum terhubung")
+        : t("Terhubung ke Supabase");
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
@@ -174,11 +306,20 @@ export default function Calendar({ onNavigate }: CalendarProps) {
           </div>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--app-line)] bg-[var(--app-hover)] px-3 py-1.5 text-[11px] text-[var(--app-muted)]">
             <CircleHelp size={13} aria-hidden="true" />
-            {t("Jadwal belum terhubung")}
+            {statusBadge}
           </span>
         </header>
 
-        <div className="grid items-start gap-4 min-[1080px]:grid-cols-[minmax(0,1fr)_286px]">
+        {error ? (
+          <p
+            role="alert"
+            className="mb-4 rounded-xl border border-[var(--app-line-strong)] bg-[var(--app-surface)] px-4 py-2.5 text-[12px] text-[var(--app-text-soft)]"
+          >
+            {t(error)}
+          </p>
+        ) : null}
+
+        <div className="grid items-start gap-4 min-[1080px]:grid-cols-[minmax(0,1fr)_300px]">
           <section className="min-w-0 overflow-hidden rounded-2xl border border-[var(--app-line)] bg-[var(--app-surface)]">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--app-line)] px-3 py-3.5 sm:px-5">
               <div className="flex min-w-0 items-center gap-2.5">
@@ -208,7 +349,7 @@ export default function Calendar({ onNavigate }: CalendarProps) {
                       type="button"
                       aria-pressed={view === option.value}
                       onClick={() => setView(option.value)}
-                      className={`min-h-8 rounded-md px-2.5 text-[11px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-ring)] ${
+                      className={`min-h-8 cursor-pointer rounded-md px-2.5 text-[11px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-ring)] ${
                         view === option.value
                           ? "bg-[var(--app-active)] font-medium text-[var(--app-text)]"
                           : "text-[var(--app-muted)] hover:text-[var(--app-text)]"
@@ -222,7 +363,7 @@ export default function Calendar({ onNavigate }: CalendarProps) {
                   type="button"
                   onClick={goToToday}
                   disabled={!today}
-                  className="min-h-9 rounded-lg border border-[var(--app-line)] px-3 text-[11.5px] font-medium text-[var(--app-text-soft)] transition-colors hover:bg-[var(--app-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-ring)] disabled:opacity-50"
+                  className="min-h-9 cursor-pointer rounded-lg border border-[var(--app-line)] px-3 text-[11.5px] font-medium text-[var(--app-text-soft)] transition-colors hover:bg-[var(--app-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-ring)] disabled:opacity-50"
                 >
                   {t("Hari ini")}
                 </button>
@@ -242,13 +383,13 @@ export default function Calendar({ onNavigate }: CalendarProps) {
                             selectedDate.getFullYear(),
                             selectedDate.getMonth(),
                             selectedDate.getDate() -
-                              (view === "week" ? 7 : 1)
-                          )
+                              (view === "week" ? 7 : 1),
+                          ),
                         )
                       : undefined
                 }
                 disabled={!visibleMonth}
-                className="grid size-8 place-items-center rounded-lg text-[var(--app-muted)] transition-colors hover:bg-[var(--app-hover)] hover:text-[var(--app-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-ring)] disabled:opacity-50"
+                className="grid size-8 cursor-pointer place-items-center rounded-lg text-[var(--app-muted)] transition-colors hover:bg-[var(--app-hover)] hover:text-[var(--app-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-ring)] disabled:opacity-50"
               >
                 <ArrowLeft size={15} aria-hidden="true" />
               </button>
@@ -271,13 +412,13 @@ export default function Calendar({ onNavigate }: CalendarProps) {
                             selectedDate.getFullYear(),
                             selectedDate.getMonth(),
                             selectedDate.getDate() +
-                              (view === "week" ? 7 : 1)
-                          )
+                              (view === "week" ? 7 : 1),
+                          ),
                         )
                       : undefined
                 }
                 disabled={!visibleMonth}
-                className="grid size-8 place-items-center rounded-lg text-[var(--app-muted)] transition-colors hover:bg-[var(--app-hover)] hover:text-[var(--app-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-ring)] disabled:opacity-50"
+                className="grid size-8 cursor-pointer place-items-center rounded-lg text-[var(--app-muted)] transition-colors hover:bg-[var(--app-hover)] hover:text-[var(--app-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-ring)] disabled:opacity-50"
               >
                 <ArrowRight size={15} aria-hidden="true" />
               </button>
@@ -311,6 +452,7 @@ export default function Calendar({ onNavigate }: CalendarProps) {
                     const isSelected =
                       selectedDate !== null &&
                       dateKey(date) === dateKey(selectedDate);
+                    const dayEvents = eventsByDay.get(dateKey(date)) ?? [];
                     return (
                       <button
                         key={dateKey(date)}
@@ -318,7 +460,7 @@ export default function Calendar({ onNavigate }: CalendarProps) {
                         aria-label={`${t("Pilih")} ${formatLongDate(date, locale)}`}
                         aria-pressed={isSelected}
                         onClick={() => selectDate(date)}
-                        className={`flex min-h-[48px] min-w-0 flex-col items-start rounded-lg border p-1.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--app-ring)] sm:min-h-[82px] sm:rounded-xl sm:p-2 ${
+                        className={`flex min-h-[48px] min-w-0 cursor-pointer flex-col items-start rounded-lg border p-1.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--app-ring)] sm:min-h-[82px] sm:rounded-xl sm:p-2 ${
                           isSelected
                             ? "border-[var(--app-line-strong)] bg-[var(--app-hover)]"
                             : "border-[var(--app-line)] hover:bg-[var(--app-hover)]"
@@ -333,6 +475,11 @@ export default function Calendar({ onNavigate }: CalendarProps) {
                         >
                           {date.getDate()}
                         </span>
+                        {dayEvents.length > 0 ? (
+                          <span className="mt-auto block w-full truncate pt-1 text-[10px] text-[var(--app-muted)]">
+                            {dayEvents.length} {t("agenda")}
+                          </span>
+                        ) : null}
                       </button>
                     );
                   })}
@@ -349,6 +496,7 @@ export default function Calendar({ onNavigate }: CalendarProps) {
                     date.getFullYear() === today.year &&
                     date.getMonth() === today.month &&
                     date.getDate() === today.day;
+                  const dayEvents = eventsByDay.get(dateKey(date)) ?? [];
                   return (
                     <button
                       key={dateKey(date)}
@@ -356,7 +504,7 @@ export default function Calendar({ onNavigate }: CalendarProps) {
                       aria-label={`${t("Pilih")} ${formatLongDate(date, locale)}`}
                       aria-pressed={isSelected}
                       onClick={() => selectDate(date)}
-                      className={`flex min-h-[96px] flex-col items-start rounded-xl border p-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-ring)] ${
+                      className={`flex min-h-[96px] cursor-pointer flex-col items-start rounded-xl border p-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-ring)] ${
                         isSelected
                           ? "border-[var(--app-line-strong)] bg-[var(--app-hover)]"
                           : "border-[var(--app-line)] hover:bg-[var(--app-hover)]"
@@ -377,13 +525,15 @@ export default function Calendar({ onNavigate }: CalendarProps) {
                         {date.getDate()}
                       </span>
                       <span className="mt-auto pt-2 text-[10px] text-[var(--app-muted)]">
-                        {t("Tidak ada agenda")}
+                        {dayEvents.length > 0
+                          ? `${dayEvents.length} ${t("agenda")}`
+                          : t("Tidak ada agenda")}
                       </span>
                     </button>
                   );
                 })}
               </div>
-            ) : (
+            ) : selectedDayEvents.length === 0 ? (
               <div className="grid min-h-[300px] place-items-center p-5 sm:min-h-[380px]">
                 <div className="max-w-[340px] text-center">
                   <span className="mx-auto mb-4 grid size-11 place-items-center rounded-2xl border border-[var(--app-line)] bg-[var(--app-hover)] text-[var(--app-text-soft)]">
@@ -399,6 +549,36 @@ export default function Calendar({ onNavigate }: CalendarProps) {
                   </p>
                 </div>
               </div>
+            ) : (
+              <ul className="m-0 divide-y divide-[var(--app-line)] p-4 list-none sm:p-5">
+                {selectedDayEvents.map((item) => (
+                  <li
+                    key={item.id}
+                    className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                  >
+                    <div className="min-w-0">
+                      <p className="m-0 text-[13.5px] font-medium text-[var(--app-text)]">
+                        {item.title}
+                      </p>
+                      <p className="mb-0 mt-0.5 text-[11.5px] text-[var(--app-muted)]">
+                        {new Intl.DateTimeFormat(locale, {
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        }).format(new Date(item.starts_at))}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => void handleDeleteEvent(item.id)}
+                      aria-label={`${t("Hapus")} ${item.title}`}
+                      className="grid size-8 cursor-pointer place-items-center rounded-lg border-0 bg-transparent text-[var(--app-muted)] hover:bg-[var(--app-hover)] hover:text-red-400"
+                    >
+                      <Trash2 size={14} aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
             )}
           </section>
 
@@ -426,7 +606,7 @@ export default function Calendar({ onNavigate }: CalendarProps) {
                     type="button"
                     aria-pressed={view === value}
                     onClick={() => setView(value)}
-                    className={`min-h-8 rounded-md px-1 text-[10.5px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--app-ring)] ${
+                    className={`min-h-8 cursor-pointer rounded-md px-1 text-[10.5px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--app-ring)] ${
                       view === value
                         ? "bg-[var(--app-active)] font-medium text-[var(--app-text)]"
                         : "text-[var(--app-muted)] hover:text-[var(--app-text)]"
@@ -444,23 +624,101 @@ export default function Calendar({ onNavigate }: CalendarProps) {
                   ? formatLongDate(selectedDate, locale)
                   : t("Pilih tanggal")}
               </p>
-              <div className="mt-3 rounded-xl border border-dashed border-[var(--app-line-strong)] px-3 py-5 text-center">
-                <span className="mx-auto mb-2 grid size-8 place-items-center rounded-lg bg-[var(--app-hover)] text-[var(--app-muted)]">
-                  <ListChecks size={15} aria-hidden="true" />
-                </span>
-                <p className="m-0 text-[12px] font-medium text-[var(--app-text-soft)]">
-                  {t("Belum ada agenda")}
+
+              {loading ? (
+                <p className="mt-3 text-[11.5px] text-[var(--app-muted)]">
+                  {t("Memuat agenda...")}
                 </p>
-                <p className="mb-0 mt-1 text-[11px] leading-relaxed text-[var(--app-muted)]">
-                  {t("Data tugas dan jadwal belum tersambung.")}
-                </p>
-              </div>
+              ) : selectedDayEvents.length === 0 ? (
+                <div className="mt-3 rounded-xl border border-dashed border-[var(--app-line-strong)] px-3 py-5 text-center">
+                  <span className="mx-auto mb-2 grid size-8 place-items-center rounded-lg bg-[var(--app-hover)] text-[var(--app-muted)]">
+                    <ListChecks size={15} aria-hidden="true" />
+                  </span>
+                  <p className="m-0 text-[12px] font-medium text-[var(--app-text-soft)]">
+                    {t("Belum ada agenda")}
+                  </p>
+                  <p className="mb-0 mt-1 text-[11px] leading-relaxed text-[var(--app-muted)]">
+                    {user
+                      ? t("Tambahkan agenda untuk tanggal ini di bawah.")
+                      : t("Masuk terlebih dahulu untuk menyimpan agenda.")}
+                  </p>
+                </div>
+              ) : (
+                <ul className="m-0 mt-3 flex list-none flex-col gap-2 p-0">
+                  {selectedDayEvents.map((item) => (
+                    <li
+                      key={item.id}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-[var(--app-line)] px-3 py-2"
+                    >
+                      <div className="min-w-0">
+                        <p className="m-0 truncate text-[12px] font-medium text-[var(--app-text)]">
+                          {item.title}
+                        </p>
+                        <p className="m-0 text-[10.5px] text-[var(--app-muted)]">
+                          {new Intl.DateTimeFormat(locale, {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          }).format(new Date(item.starts_at))}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={() => void handleDeleteEvent(item.id)}
+                        aria-label={`${t("Hapus")} ${item.title}`}
+                        className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-md border-0 bg-transparent text-[var(--app-muted)] hover:bg-[var(--app-hover)] hover:text-red-400"
+                      >
+                        <Trash2 size={13} aria-hidden="true" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              {user && selectedDate ? (
+                <form
+                  onSubmit={handleAddEvent}
+                  className="mt-3 grid gap-2 border-t border-[var(--app-line)] pt-3"
+                >
+                  <input
+                    id="calendar-event-title"
+                    name="title"
+                    type="text"
+                    required
+                    maxLength={200}
+                    value={newTitle}
+                    onChange={(event) => setNewTitle(event.target.value)}
+                    placeholder={t("Judul agenda baru")}
+                    aria-label={t("Judul agenda baru")}
+                    className="h-9 rounded-lg border border-[var(--app-line-strong)] bg-[var(--app-bg)] px-2.5 text-[12px] text-[var(--app-text)] outline-none placeholder:text-[var(--app-muted)] focus:border-[var(--app-ring)]"
+                  />
+                  <div className="flex gap-2">
+                    <input
+                      id="calendar-event-time"
+                      name="time"
+                      type="time"
+                      value={newTime}
+                      onChange={(event) => setNewTime(event.target.value)}
+                      aria-label={t("Waktu mulai")}
+                      className="h-9 w-28 rounded-lg border border-[var(--app-line-strong)] bg-[var(--app-bg)] px-2 text-[12px] text-[var(--app-text)] outline-none focus:border-[var(--app-ring)]"
+                    />
+                    <button
+                      type="submit"
+                      disabled={saving}
+                      className="inline-flex h-9 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-[var(--app-contrast)] px-3 text-[11.5px] font-medium text-[var(--app-contrast-text)] transition-opacity hover:opacity-90 disabled:opacity-60"
+                    >
+                      <Plus size={14} aria-hidden="true" />
+                      {saving ? t("Menyimpan...") : t("Tambah")}
+                    </button>
+                  </div>
+                </form>
+              ) : null}
 
               <div className="mt-4 grid gap-2">
                 <button
                   type="button"
                   onClick={() => onNavigate("tasks")}
-                  className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-[var(--app-line-strong)] px-3 text-[12px] font-medium text-[var(--app-text-soft)] transition-colors hover:bg-[var(--app-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-ring)]"
+                  className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-lg border border-[var(--app-line-strong)] px-3 text-[12px] font-medium text-[var(--app-text-soft)] transition-colors hover:bg-[var(--app-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-ring)]"
                 >
                   <ListChecks size={14} aria-hidden="true" />
                   {t("Buka tugas")}
@@ -471,12 +729,12 @@ export default function Calendar({ onNavigate }: CalendarProps) {
                   title={t("Integrasi kalender belum tersedia.")}
                   className="inline-flex min-h-10 cursor-not-allowed items-center justify-center gap-2 rounded-lg border border-[var(--app-line)] px-3 text-[12px] text-[var(--app-muted)] opacity-70"
                 >
-                  {t("Hubungkan kalender")}
+                  {t("Hubungkan Google Calendar")}
                   <Plug size={14} aria-hidden="true" />
                 </button>
               </div>
               <p className="mb-0 mt-3 text-center text-[10.5px] leading-relaxed text-[var(--app-muted)]">
-                {t("Kalender dapat dinavigasi, tetapi event belum disimpan.")}
+                {t("Agenda disimpan di Supabase; integrasi Google Calendar belum aktif.")}
               </p>
             </div>
           </aside>

@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { AudioLines, FileText, X } from "lucide-react";
+import { AudioLines, Check, FileText, ShieldCheck, X } from "lucide-react";
 import { FiAlignLeft } from "react-icons/fi";
 import {
   useEffect,
@@ -30,6 +30,16 @@ import {
 } from "../lib/preferences";
 import { clearChatDraft, readChatDraft, writeChatDraft } from "../lib/chat-draft";
 import { useTranslate } from "../lib/i18n";
+import { useAuthUser } from "../app/login/_lib/auth";
+import {
+  ApiError,
+  createConversation,
+  decideApproval,
+  sendConversationMessage,
+  uploadDocument,
+  type AgentStepTrace,
+  type ApprovalItem,
+} from "../lib/api/backend";
 
 type LocalAttachment = {
   id: string;
@@ -40,13 +50,18 @@ type LocalAttachment = {
 };
 
 type Message = {
-  id: number;
+  id: number | string;
   from: "user" | "assistant";
   text: string;
   at: number;
   attachments: LocalAttachment[];
   audioUrl?: string;
+  trace?: AgentStepTrace[];
+  approvals?: ApprovalItem[];
+  error?: string | null;
 };
+
+const BACKEND_DOC_EXTENSIONS = new Set(["csv", "md", "pdf", "txt"]);
 
 const MAX_ATTACHMENTS = 5;
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
@@ -202,9 +217,15 @@ export default function Workspace({
 }: WorkspaceProps) {
   const preferences = useAppPreferences();
   const t = useTranslate();
+  const { user } = useAuthUser();
   const [draft, setDraft] = useState("");
   const [voiceChatOpen, setVoiceChatOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
+  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  const [decidingApprovalId, setDecidingApprovalId] = useState<string | null>(
+    null,
+  );
   const [notice, setNotice] = useState<string | null>(null);
   const [attachments, setAttachments] = useState<LocalAttachment[]>([]);
   const [attachmentNotice, setAttachmentNotice] = useState<string | null>(null);
@@ -291,19 +312,132 @@ export default function Workspace({
     textareaRef.current?.focus();
   }, [active, preferences.autoFocusComposer]);
 
-  const submit = () => {
+  const submit = async () => {
     const text = draft.trim();
-    if (!text && attachments.length === 0) return;
+    if ((!text && attachments.length === 0) || sending) return;
+
+    const currentAttachments = attachments;
     setMessages((prev) => [
       ...prev,
-      { id: Date.now(), from: "user", text, at: Date.now(), attachments },
+      {
+        id: `user-${Date.now()}`,
+        from: "user",
+        text,
+        at: Date.now(),
+        attachments: currentAttachments,
+      },
     ]);
     setDraft("");
     setAttachments([]);
     setAttachmentNotice(null);
-    setNotice(
-      "Pesan dan lampiran hanya tampil di sesi ini. Backend AI belum terhubung, jadi belum ada yang dikirim."
-    );
+
+    if (!user) {
+      setNotice(
+        "Pesan dan lampiran hanya tampil di sesi ini. Masuk terlebih dahulu untuk mengirim ke AI agent.",
+      );
+      return;
+    }
+
+    setNotice(null);
+    setSending(true);
+    try {
+      let activeConvId = conversationId;
+      if (!activeConvId) {
+        const conv = await createConversation(
+          text ? text.slice(0, 60) : "Chat baru",
+        );
+        activeConvId = conv.id;
+        setConversationId(conv.id);
+      }
+
+      const documentIds: string[] = [];
+      let unsupportedCount = 0;
+      for (const item of currentAttachments) {
+        const ext = getExtension(item.file.name);
+        if (BACKEND_DOC_EXTENSIONS.has(ext)) {
+          const uploaded = await uploadDocument(item.file, activeConvId);
+          documentIds.push(uploaded.id);
+        } else {
+          unsupportedCount += 1;
+        }
+      }
+
+      if (unsupportedCount > 0) {
+        setNotice(
+          "Lampiran gambar dipratinjau secara lokal; backend saat ini mengekstrak file PDF, TXT, MD, dan CSV.",
+        );
+      }
+
+      const promptText = text || "Ringkas dokumen terlampir.";
+      const turn = await sendConversationMessage(
+        activeConvId,
+        promptText,
+        documentIds,
+      );
+
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: turn.assistant_message.id,
+          from: "assistant",
+          text: turn.assistant_message.content,
+          at: new Date(turn.assistant_message.created_at).getTime(),
+          attachments: [],
+          trace: turn.trace,
+          approvals: turn.pending_approvals,
+          error: turn.error,
+        },
+      ]);
+    } catch (err: unknown) {
+      const message =
+        err instanceof ApiError
+          ? err.message
+          : "Tidak dapat memproses permintaan ke backend.";
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `err-${Date.now()}`,
+          from: "assistant",
+          text: message,
+          at: Date.now(),
+          attachments: [],
+          error: message,
+        },
+      ]);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleApprovalDecision = async (
+    approvalId: string,
+    decision: "approve" | "reject",
+  ) => {
+    if (decidingApprovalId) return;
+    setDecidingApprovalId(approvalId);
+    try {
+      const updated = await decideApproval(approvalId, decision);
+      setMessages((prev) =>
+        prev.map((msg) =>
+          msg.approvals
+            ? {
+                ...msg,
+                approvals: msg.approvals.map((item) =>
+                  item.id === approvalId ? updated : item,
+                ),
+              }
+            : msg,
+        ),
+      );
+    } catch (err: unknown) {
+      setNotice(
+        err instanceof ApiError
+          ? err.message
+          : "Gagal memproses keputusan persetujuan.",
+      );
+    } finally {
+      setDecidingApprovalId(null);
+    }
   };
 
   const startVoiceRecording = async () => {
@@ -548,9 +682,13 @@ export default function Workspace({
               <div className={workspaceStyles.empty}>
                 <h1 className={workspaceStyles.emptyTitle}>{greeting}</h1>
                 <p className={workspaceStyles.emptyText}>
-                  {t(
-                    "Belum ada percakapan. Backend AI belum terhubung, jadi pesan tidak akan diproses atau disimpan."
-                  )}
+                  {user
+                    ? t(
+                        "Tanya materi, unggah PDF/teks untuk dirangkum, atau minta Brexa menyiapkan rencana belajarmu.",
+                      )
+                    : t(
+                        "Belum ada percakapan. Masuk terlebih dahulu untuk terhubung ke AI agent.",
+                      )}
                 </p>
               </div>
             ) : (
@@ -624,6 +762,88 @@ export default function Workspace({
                         />
                       ) : null}
                       {message.text}
+                      {message.approvals && message.approvals.length > 0 ? (
+                        <div className="mt-3 space-y-2">
+                          {message.approvals.map((approval) => (
+                            <div
+                              key={approval.id}
+                              className="rounded-xl border border-[var(--app-line-strong)] bg-[var(--app-surface)] p-3 text-[12.5px]"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="inline-flex items-center gap-1.5 font-medium text-[var(--app-text)]">
+                                  <ShieldCheck
+                                    size={14}
+                                    className="text-[var(--app-text-soft)]"
+                                    aria-hidden="true"
+                                  />
+                                  {t("Persetujuan tindakan")}
+                                </span>
+                                <span className="rounded-full border border-[var(--app-line)] px-2 py-0.5 text-[10.5px] text-[var(--app-muted)]">
+                                  {approval.status === "pending"
+                                    ? t("Menunggu")
+                                    : approval.status === "executed"
+                                      ? t("Dieksekusi")
+                                      : approval.status === "rejected"
+                                        ? t("Ditolak")
+                                        : approval.status}
+                                </span>
+                              </div>
+                              <p className="mb-0 mt-1.5 text-[12px] text-[var(--app-text-soft)]">
+                                {approval.summary}
+                              </p>
+                              {approval.status === "pending" ? (
+                                <div className="mt-2.5 flex gap-2">
+                                  <button
+                                    type="button"
+                                    disabled={decidingApprovalId === approval.id}
+                                    onClick={() =>
+                                      void handleApprovalDecision(
+                                        approval.id,
+                                        "approve",
+                                      )
+                                    }
+                                    className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-[var(--app-contrast)] px-3 text-[11.5px] font-medium text-[var(--app-contrast-text)] transition-opacity hover:opacity-90 disabled:opacity-60"
+                                  >
+                                    <Check size={13} aria-hidden="true" />
+                                    {t("Setujui")}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={decidingApprovalId === approval.id}
+                                    onClick={() =>
+                                      void handleApprovalDecision(
+                                        approval.id,
+                                        "reject",
+                                      )
+                                    }
+                                    className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--app-line-strong)] bg-transparent px-3 text-[11.5px] text-[var(--app-text-soft)] transition-colors hover:bg-[var(--app-hover)] disabled:opacity-60"
+                                  >
+                                    <X size={13} aria-hidden="true" />
+                                    {t("Tolak")}
+                                  </button>
+                                </div>
+                              ) : null}
+                            </div>
+                          ))}
+                        </div>
+                      ) : null}
+                      {message.trace && message.trace.length > 0 ? (
+                        <details className="mt-2.5 rounded-lg border border-[var(--app-line)] bg-[var(--app-surface)] px-3 py-2 text-[11.5px] text-[var(--app-muted)]">
+                          <summary className="cursor-pointer select-none font-medium text-[var(--app-text-soft)]">
+                            {t("Alur agent")} ({message.trace.length})
+                          </summary>
+                          <ol className="m-0 mt-2 list-decimal space-y-1 pl-4">
+                            {message.trace.map((step) => (
+                              <li key={step.stage}>
+                                <span className="font-medium capitalize text-[var(--app-text-soft)]">
+                                  {step.stage}
+                                </span>{" "}
+                                — {step.detail}
+                              </li>
+                            ))}
+                          </ol>
+                        </details>
+                      ) : null}
                       {message.from === "assistant" ? (
                         <AiActions content={message.text} />
                       ) : null}
@@ -638,9 +858,15 @@ export default function Workspace({
                     </div>
                   </div>
                 ))}
-                <p className={workspaceStyles.systemNote}>
-                  {t("Belum ada respons AI. Backend agent belum tersambung.")}
-                </p>
+                {sending ? (
+                  <p className={workspaceStyles.systemNote} role="status">
+                    {t("Memproses bersama Brexa...")}
+                  </p>
+                ) : !user ? (
+                  <p className={workspaceStyles.systemNote}>
+                    {t("Masuk untuk mengirim pesan dan memproses dokumen bersama AI agent.")}
+                  </p>
+                ) : null}
               </div>
             )}
           </div>
@@ -691,6 +917,8 @@ export default function Workspace({
               </div>
             ) : null}
             <input
+              id="chat-attachments"
+              name="attachments"
               ref={fileInputRef}
               type="file"
               className="sr-only"

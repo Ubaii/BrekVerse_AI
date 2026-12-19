@@ -55,7 +55,7 @@ export const DETAIL_LINES: Record<string, string> = {
     "Mengatur tampilan, preferensi chat, Brexa, privasi, model AI, dan integrasi. Beberapa pengaturan masih menunggu dukungan backend.",
 
   login:
-    "Masuk atau buat akun untuk menyimpan tugas, catatan, dan riwayat percakapan secara pribadi. Saat ini autentikasi belum terhubung ke backend.",
+    "Masuk atau buat akun lewat Supabase Auth untuk menyimpan tugas, catatan, dan riwayat percakapan secara pribadi.",
 };
 
 

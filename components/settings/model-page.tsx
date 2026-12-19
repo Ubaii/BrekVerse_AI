@@ -1,66 +1,125 @@
 "use client";
 
-import { Cpu, KeyRound, ListChecks, Plug, Server, ShieldCheck } from "lucide-react";
+import { useEffect, useState } from "react";
+import {
+  Cpu,
+  KeyRound,
+  ListChecks,
+  Plug,
+  Server,
+  ShieldCheck,
+} from "lucide-react";
+import {
+  fetchBackendHealth,
+  type HealthStatus,
+} from "../../lib/api/backend";
 import { PageHeader, Section } from "./settings-shared";
 import { settingsStyles as styles } from "./settings-classes";
 import { useTranslate } from "../../lib/i18n";
 
-const REQUIREMENTS = [
-  {
-    icon: Server,
-    title: "Backend agent",
-    description: "FastAPI dan LangGraph untuk merencanakan serta menjalankan tool.",
-    status: "Belum berjalan",
-  },
-  {
-    icon: Plug,
-    title: "Gateway 9Router",
-    description: "Alamat gateway dan koneksi ke penyedia model.",
-    status: "Belum dikonfigurasi",
-  },
-  {
-    icon: KeyRound,
-    title: "Kunci API",
-    description: "Disimpan sebagai environment variable di sisi server.",
-    status: "Belum ada",
-  },
-  {
-    icon: Cpu,
-    title: "Model default",
-    description: "Model yang dipakai chat dan agent setelah gateway aktif.",
-    status: "Belum dipilih",
-  },
-  {
-    icon: ShieldCheck,
-    title: "Persetujuan tool",
-    description: "Human-in-the-loop sebelum tindakan yang mengubah data.",
-    status: "Belum tersedia",
-  },
-];
-
 const STEPS = [
   "Jalankan backend agent dan hubungkan ke database.",
-  "Konfigurasi 9Router sebagai gateway model.",
+  "Konfigurasi OpenRouter sebagai gateway model.",
   "Pilih model default lewat backend, bukan dari frontend.",
   "Aktifkan persetujuan pengguna untuk setiap tindakan sensitif.",
 ];
 
 export default function ModelPage() {
   const t = useTranslate();
+  const [health, setHealth] = useState<HealthStatus | null>(null);
+  const [checking, setChecking] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchBackendHealth()
+      .then((data) => {
+        if (!cancelled) setHealth(data);
+      })
+      .catch(() => {
+        if (!cancelled) setHealth(null);
+      })
+      .finally(() => {
+        if (!cancelled) setChecking(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const requirements = [
+    {
+      icon: Server,
+      title: "Backend agent",
+      description:
+        "FastAPI dan LangGraph untuk merencanakan serta menjalankan tool.",
+      status: checking
+        ? "Memeriksa..."
+        : health
+          ? "Berjalan"
+          : "Belum berjalan",
+    },
+    {
+      icon: Plug,
+      title: "Gateway OpenRouter",
+      description: "Alamat gateway dan koneksi ke penyedia model.",
+      status: checking
+        ? "Memeriksa..."
+        : health?.ai_gateway_configured
+          ? "Terkonfigurasi"
+          : "Belum dikonfigurasi",
+    },
+    {
+      icon: KeyRound,
+      title: "Kunci API",
+      description: "Disimpan sebagai environment variable di sisi server.",
+      status: checking
+        ? "Memeriksa..."
+        : health?.ai_gateway_configured
+          ? "Tersimpan di backend"
+          : "Belum ada",
+    },
+    {
+      icon: Cpu,
+      title: "Model default",
+      description: "Model yang dipakai chat dan agent setelah gateway aktif.",
+      status: checking
+        ? "Memeriksa..."
+        : health?.ai_model || "nvidia/nemotron-3-ultra-550b-a55b:free",
+    },
+    {
+      icon: ShieldCheck,
+      title: "Persetujuan tool",
+      description: "Human-in-the-loop sebelum tindakan yang mengubah data.",
+      status: checking
+        ? "Memeriksa..."
+        : health?.langgraph_ready
+          ? "Aktif (Human-in-the-Loop)"
+          : "Belum tersedia",
+    },
+  ];
+
+  const pageBadge = checking
+    ? "Memeriksa..."
+    : health?.ai_gateway_configured
+      ? "Aktif"
+      : health
+        ? "Menunggu API key"
+        : "Belum aktif";
+
   return (
     <>
       <PageHeader
         title="Model AI"
         description="Status koneksi model yang dipakai agent. Halaman ini hanya menampilkan kondisi nyata, bukan pilihan yang belum bisa dipakai."
-        badge="Belum aktif"
+        badge={pageBadge}
       />
 
       <Section
         id="settings-model-koneksi"
         title="Koneksi"
-        description="Semua komponen ini masih menunggu implementasi backend."
+        description="Status langsung dari endpoint kesehatan backend."
       >
-        {REQUIREMENTS.map((item, index) => {
+        {requirements.map((item, index) => {
           const Icon = item.icon;
           return (
             <div key={item.title}>
@@ -97,7 +156,7 @@ export default function ModelPage() {
         <p className={styles.note}>
           <ListChecks size={14} strokeWidth={1.8} aria-hidden="true" />
           {t(
-            "Frontend tidak akan menyimpan kunci API dan tidak akan memanggil penyedia model secara langsung. Semua lalu lintas model melewati backend dan 9Router.",
+            "Frontend tidak akan menyimpan kunci API dan tidak akan memanggil penyedia model secara langsung. Semua lalu lintas model melewati backend dan OpenRouter.",
           )}
         </p>
       </Section>

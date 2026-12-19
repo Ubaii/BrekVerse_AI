@@ -81,6 +81,8 @@ export function VercelV0Chat({
           <PlusIcon size={20} strokeWidth={1.7} aria-hidden="true" />
         </button>
         <Textarea
+          id="chat-composer"
+          name="message"
           ref={textareaRef}
           value={value}
           onChange={(event) => onValueChange(event.target.value)}
