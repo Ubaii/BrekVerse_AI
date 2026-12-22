@@ -3,6 +3,7 @@
 import {
   CalendarDays,
   CircleUserRound,
+  AudioLines,
   LayoutGrid,
   ListChecks,
   LogOut,
@@ -12,6 +13,7 @@ import {
   Plug,
   Plus,
   Settings,
+  Workflow,
 } from "lucide-react";
 import { useSyncExternalStore, type ReactNode } from "react";
 import { useTranslate } from "../lib/i18n";
@@ -49,9 +51,9 @@ const sidebarStyles = {
     "absolute inset-0 grid place-items-center rounded-[9px] bg-[var(--app-hover)] text-[var(--app-text)] opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 [&_svg]:size-4",
 
   newChat:
-    "relative mb-4 flex h-[38px] w-full cursor-pointer items-center gap-[9px] rounded-[10px] border border-[var(--app-line-strong)] bg-transparent px-[10px] text-left text-[13.5px] text-[var(--app-text)] transition-colors hover:bg-[var(--app-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-ring)] group-data-[collapsed=true]:mb-2 group-data-[collapsed=true]:h-[34px] group-data-[collapsed=true]:justify-center group-data-[collapsed=true]:px-0 [&_svg]:size-[17px] [&_svg]:shrink-0",
+    "relative mb-3 flex h-[36px] w-full cursor-pointer items-center gap-[9px] rounded-[10px] border border-[var(--app-line-strong)] bg-transparent px-[10px] text-left text-[13.5px] text-[var(--app-text)] transition-colors hover:bg-[var(--app-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-ring)] group-data-[collapsed=true]:mb-2 group-data-[collapsed=true]:h-[34px] group-data-[collapsed=true]:justify-center group-data-[collapsed=true]:px-0 [&_svg]:size-[17px] [&_svg]:shrink-0",
 
-  nav: "min-h-0 flex-1 overflow-y-auto group-data-[collapsed=true]:overflow-visible",
+  nav: "min-h-0 flex-1 overflow-y-auto overscroll-contain group-data-[collapsed=true]:overflow-visible",
 
   sectionLabel:
     "m-0 px-[10px] pt-1 pb-2 text-[11px] font-medium tracking-[0.06em] text-[var(--app-muted)] uppercase group-data-[collapsed=true]:hidden",
@@ -59,7 +61,7 @@ const sidebarStyles = {
   list: "m-0 flex list-none flex-col gap-0.5 p-0",
 
   item:
-    "relative flex h-[38px] w-full cursor-pointer items-center gap-[11px] rounded-[10px] border-0 bg-transparent px-[10px] text-left text-[13.5px] text-[var(--app-text-soft)] transition-colors hover:bg-[var(--app-hover)] hover:text-[var(--app-text)] aria-[current=page]:bg-[var(--app-active)] aria-[current=page]:text-[var(--app-text-strong)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-ring)] group-data-[collapsed=true]:justify-center group-data-[collapsed=true]:px-0 [&_svg]:shrink-0",
+    "relative flex h-[36px] w-full cursor-pointer items-center gap-[11px] rounded-[10px] border-0 bg-transparent px-[10px] text-left text-[13.5px] text-[var(--app-text-soft)] transition-colors hover:bg-[var(--app-hover)] hover:text-[var(--app-text)] aria-[current=page]:bg-[var(--app-active)] aria-[current=page]:text-[var(--app-text-strong)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-ring)] group-data-[collapsed=true]:justify-center group-data-[collapsed=true]:px-0 [&_svg]:shrink-0",
 
   label: "whitespace-nowrap",
 
@@ -92,6 +94,11 @@ const NAV_ITEMS: NavItem[] = [
     icon: <MessageSquare size={18} strokeWidth={1.7} />,
   },
   {
+    id: "voice-chat",
+    label: "Ngobrol bareng Brexa",
+    icon: <AudioLines size={18} strokeWidth={1.7} />,
+  },
+  {
     id: "dashboard",
     label: "Dashboard",
     icon: <LayoutGrid size={18} strokeWidth={1.7} />,
@@ -112,6 +119,11 @@ const NAV_ITEMS: NavItem[] = [
     icon: <NotebookPen size={18} strokeWidth={1.7} />,
   },
   {
+    id: "flow",
+    label: "Flow Designer",
+    icon: <Workflow size={18} strokeWidth={1.7} />,
+  },
+  {
     id: "integrations",
     label: "Integrasi",
     icon: <Plug size={18} strokeWidth={1.7} />,
@@ -128,6 +140,7 @@ type SidebarProps = {
   onNavigate: (id: string) => void;
   onPreview: (id: string | null, rect?: DOMRect) => void;
   onNewChat: () => void;
+  onOpenVoiceChat: () => void;
   onCloseMobile: () => void;
   onAuth: () => void;
   user: { name: string; email: string } | null;
@@ -140,6 +153,7 @@ export default function Sidebar({
   onNavigate,
   onPreview,
   onNewChat,
+  onOpenVoiceChat,
   onCloseMobile,
   onAuth,
   user,
@@ -243,21 +257,32 @@ export default function Sidebar({
                 aria-current={active === item.id ? "page" : undefined}
                 aria-label={t(item.label)}
                 title={collapsed ? t(item.label) : undefined}
-                onMouseEnter={(event) =>
-                  onPreview(
-                    item.id,
-                    event.currentTarget.getBoundingClientRect()
-                  )
-                }
+                onMouseEnter={(event) => {
+                  if (item.id !== "voice-chat") {
+                    onPreview(
+                      item.id,
+                      event.currentTarget.getBoundingClientRect()
+                    );
+                  }
+                }}
                 onMouseLeave={() => onPreview(null)}
-                onFocus={(event) =>
-                  onPreview(
-                    item.id,
-                    event.currentTarget.getBoundingClientRect()
-                  )
-                }
+                onFocus={(event) => {
+                  if (item.id !== "voice-chat") {
+                    onPreview(
+                      item.id,
+                      event.currentTarget.getBoundingClientRect()
+                    );
+                  }
+                }}
                 onBlur={() => onPreview(null)}
-                onClick={() => onNavigate(item.id)}
+                onClick={() => {
+                  if (item.id === "voice-chat") {
+                    onOpenVoiceChat();
+                    onCloseMobile();
+                    return;
+                  }
+                  onNavigate(item.id);
+                }}
               >
                 {item.icon}
 

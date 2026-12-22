@@ -41,6 +41,12 @@ export function mapAuthError(error: AuthError | Error | null): string {
     return "Terlalu banyak percobaan. Tunggu beberapa menit lalu coba lagi.";
   }
   if (
+    message.includes("provider is not enabled") ||
+    message.includes("unsupported provider")
+  ) {
+    return "Masuk dengan Google belum diaktifkan di Supabase. Aktifkan provider Google di dashboard Supabase lalu coba lagi.";
+  }
+  if (
     code === "session_not_found" ||
     code === "refresh_token_not_found" ||
     message.includes("auth session missing")

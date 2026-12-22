@@ -13,6 +13,31 @@ export function signInWithEmail(email: string, password: string) {
   return requireSupabase().auth.signInWithPassword({ email, password });
 }
 
+/**
+ * Izin Gmail yang diminta saat login Google.
+ * Token hasil login disimpan di sesi Supabase (`provider_token`) dan hanya
+ * dibaca oleh route server Next.js; token tidak pernah dikirim ke browser.
+ */
+export const GMAIL_SCOPES = [
+  "https://www.googleapis.com/auth/gmail.readonly",
+  "https://www.googleapis.com/auth/gmail.send",
+].join(" ");
+
+export function signInWithGoogle(redirectTo: string) {
+  return requireSupabase().auth.signInWithOAuth({
+    provider: "google",
+    options: {
+      redirectTo,
+      scopes: GMAIL_SCOPES,
+      queryParams: {
+        access_type: "offline",
+        include_granted_scopes: "true",
+        prompt: "consent select_account",
+      },
+    },
+  });
+}
+
 export function signUpWithEmail(
   name: string,
   email: string,

@@ -191,7 +191,7 @@ export default function Notes() {
         </header>
 
         <div className="grid min-h-[520px] gap-4 xl:grid-cols-[minmax(280px,0.8fr)_minmax(0,1.7fr)]">
-          <section className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-[var(--app-line)] bg-[var(--app-surface)]">
+          <section className="app-rise flex min-w-0 flex-col overflow-hidden rounded-xl border border-[var(--app-line)] bg-[var(--app-surface)]">
             <header className="flex items-center justify-between gap-3 border-b border-[var(--app-line)] px-4 py-4">
               <div>
                 <h2 className="m-0 text-[13px] font-semibold text-[var(--app-text)]">
@@ -272,12 +272,18 @@ export default function Notes() {
                         type="button"
                         onClick={() => selectNote(note)}
                         aria-current={isActive ? "true" : undefined}
-                        className={`min-w-0 flex-1 cursor-pointer border-0 px-4 py-3 text-left transition-colors ${
+                        className={`relative min-w-0 flex-1 cursor-pointer border-0 px-4 py-3 text-left transition-colors ${
                           isActive
                             ? "bg-[var(--app-active)] text-[var(--app-text-strong)]"
                             : "bg-transparent text-[var(--app-text)] hover:bg-[var(--app-hover)]"
                         }`}
                       >
+                        {isActive ? (
+                          <span
+                            className="absolute inset-y-2 left-0 w-0.5 rounded-full bg-[var(--app-contrast)]"
+                            aria-hidden="true"
+                          />
+                        ) : null}
                         <span className="block truncate text-[12.5px] font-medium">
                           {note.title}
                         </span>
@@ -303,12 +309,22 @@ export default function Notes() {
 
           <form
             onSubmit={handleSave}
-            className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-[var(--app-line)] bg-[var(--app-surface)]"
+            className="app-rise flex min-w-0 flex-col overflow-hidden rounded-xl border border-[var(--app-line)] bg-[var(--app-surface)]"
+            style={{ animationDelay: "60ms" }}
           >
             <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--app-line)] px-4 py-4 sm:px-5">
               <div>
-                <h2 className="m-0 text-[13px] font-semibold text-[var(--app-text)]">
+                <h2 className="m-0 flex items-center gap-2 text-[13px] font-semibold text-[var(--app-text)]">
                   {selectedId ? t("Edit catatan") : t("Editor catatan")}
+                  {selectedId ? (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-[var(--app-line)] bg-[var(--app-bg)] px-2 py-0.5 text-[9.5px] font-medium text-[var(--app-muted)]">
+                      <span
+                        className="app-live-dot size-1.5 rounded-full bg-emerald-500"
+                        aria-hidden="true"
+                      />
+                      {t("Catatan aktif")}
+                    </span>
+                  ) : null}
                 </h2>
                 <p className="mb-0 mt-1 text-[11px] text-[var(--app-muted)]">
                   {t("Pilih catatan untuk melihat atau mengubah isinya.")}
@@ -377,11 +393,19 @@ export default function Notes() {
                   className="mt-0.5 shrink-0 text-[var(--app-muted)]"
                   aria-hidden="true"
                 />
-                <p className="m-0 text-[11px] leading-relaxed text-[var(--app-muted)]">
-                  {user
-                    ? t("Catatan disimpan langsung ke akun Supabase milikmu.")
-                    : t("Masuk terlebih dahulu untuk menyimpan catatan.")}
-                </p>
+                <div className="min-w-0">
+                  <p className="m-0 text-[11px] leading-relaxed text-[var(--app-muted)]">
+                    {user
+                      ? t("Catatan disimpan langsung ke akun Supabase milikmu.")
+                      : t("Masuk terlebih dahulu untuk menyimpan catatan.")}
+                  </p>
+                  <p className="m-0 mt-1 text-[10.5px] tabular-nums text-[var(--app-muted)]">
+                    {content.trim()
+                      ? content.trim().split(/\s+/).length
+                      : 0}{" "}
+                    {t("Kata")} · {content.length} {t("karakter")}
+                  </p>
+                </div>
               </div>
             </div>
           </form>

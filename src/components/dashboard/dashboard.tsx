@@ -255,7 +255,7 @@ const APPROVAL_ACTIONS: { label: string; detail: string }[] = [
   },
   {
     label: "Kirim pesan",
-    detail: "Email dan WhatsApp atas namamu.",
+    detail: "Email atas namamu.",
   },
   {
     label: "Buat event eksternal",

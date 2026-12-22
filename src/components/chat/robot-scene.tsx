@@ -228,8 +228,19 @@ export default function RobotScene({
       powerPreference: "high-performance",
     });
     const screenPixels = window.innerWidth * window.innerHeight;
-    const pixelCap = screenPixels > 2_600_000 ? 1.5 : 2;
+    const pixelCap = screenPixels > 2_600_000 ? 1.25 : 1.5;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, pixelCap));
+    let softwareRenderer = false;
+    try {
+      const gl = renderer.getContext();
+      const debugInfo = gl.getExtension("WEBGL_debug_renderer_info");
+      const rendererName = debugInfo
+        ? String(gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL) ?? "")
+        : "";
+      softwareRenderer = /swiftshader|llvmpipe|software/i.test(rendererName);
+    } catch {
+      softwareRenderer = false;
+    }
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -496,7 +507,12 @@ export default function RobotScene({
     };
 
     const frame = () => {
-      raf = requestAnimationFrame(frame);
+      // Renderer software (tanpa GPU) memakai ~8 fps agar tidak membebani CPU.
+      if (softwareRenderer) {
+        raf = window.setTimeout(frame, 125) as unknown as number;
+      } else {
+        raf = requestAnimationFrame(frame);
+      }
       const now = performance.now();
       const dt = Math.min((now - lastFrameTime) / 1000, 0.05);
       lastFrameTime = now;
@@ -761,6 +777,7 @@ export default function RobotScene({
 
     return () => {
       cancelAnimationFrame(raf);
+      clearTimeout(raf);
       ro.disconnect();
       hitTestRef.current = null;
       window.removeEventListener("pointermove", onMove);

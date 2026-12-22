@@ -37,9 +37,52 @@ class Settings(BaseSettings):
 
     max_upload_mb: int = Field(default=10, ge=1, le=50)
 
+    # Penjadwal pengingat opsional (butuh SUPABASE_SERVICE_ROLE_KEY).
+    notification_scheduler_enabled: bool = True
+    notification_poll_seconds: int = Field(default=60, ge=15, le=3600)
+    notification_dispatch_secret: str = ""
+    notification_timezone: str = "Asia/Jakarta"
+
+    # Integrasi OAuth (Google Calendar, Gmail, Notion). Kosong = belum dikonfigurasi.
+    frontend_url: str = ""
+    backend_public_url: str = ""
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    notion_client_id: str = ""
+    notion_client_secret: str = ""
+    integration_state_secret: str = ""
+
     @property
     def is_supabase_configured(self) -> bool:
         return bool(self.supabase_url.strip() and self.supabase_anon_key.strip())
+
+    @property
+    def is_supabase_admin_configured(self) -> bool:
+        return bool(self.supabase_url.strip() and self.supabase_service_role_key.strip())
+
+    @property
+    def is_google_oauth_configured(self) -> bool:
+        return bool(
+            self.google_client_id.strip() and self.google_client_secret.strip()
+        )
+
+    @property
+    def is_notion_oauth_configured(self) -> bool:
+        return bool(
+            self.notion_client_id.strip() and self.notion_client_secret.strip()
+        )
+
+    @property
+    def oauth_state_secret(self) -> str:
+        return self.integration_state_secret.strip() or self.supabase_service_role_key.strip()
+
+    @property
+    def frontend_base_url(self) -> str:
+        if self.frontend_url.strip():
+            return self.frontend_url.strip().rstrip("/")
+        if self.cors_origins_list:
+            return self.cors_origins_list[0].rstrip("/")
+        return "http://localhost:3000"
 
     @property
     def is_ninerouter_configured(self) -> bool:

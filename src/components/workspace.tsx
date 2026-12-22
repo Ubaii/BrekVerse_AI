@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { AudioLines, Check, FileText, ShieldCheck, X } from "lucide-react";
+import { Check, FileText, ShieldCheck, X } from "lucide-react";
 import { FiAlignLeft } from "react-icons/fi";
 import {
   useEffect,
@@ -16,10 +16,11 @@ import {
 import Dashboard from "./dashboard/dashboard";
 import Tasks from "./tasks/tasks";
 import Notes from "./notes/notes";
+import FlowDesigner from "./flow/flow-designer";
 import Calendar from "./calendar/calendar";
 import Integrations from "./integrations/integrations";
 import SettingsPanel from "./settings-panel";
-import VoiceChatDialog from "./chat/voice-chat-dialog";
+import NotificationCenter from "./notification-center";
 import { AiActions } from "./ui/ai-actions";
 import { VercelV0Chat } from "./ui/v0-ai-chat";
 import { DETAIL_LINES } from "../lib/robot-copy";
@@ -205,6 +206,7 @@ const SECTION_TITLES: Record<string, string> = {
   tasks: "Tugas",
   calendar: "Kalender",
   notes: "Catatan",
+  flow: "Flow Designer",
   integrations: "Integrasi",
   settings: "Pengaturan",
 };
@@ -224,6 +226,7 @@ type WorkspaceProps = {
   active: string;
   greetingName?: string;
   onPromptLimitReached: () => void;
+  onSuggestSignIn: () => void;
   onNavigate: (id: string) => void;
   onOpenNav: () => void;
   onHint: (id: string, rect: DOMRect) => void;
@@ -237,6 +240,7 @@ export default function Workspace({
   active,
   greetingName,
   onPromptLimitReached,
+  onSuggestSignIn,
   onNavigate,
   onOpenNav,
   onHint,
@@ -249,7 +253,6 @@ export default function Workspace({
   const t = useTranslate();
   const { ready: authReady, user } = useAuth();
   const [draft, setDraft] = useState("");
-  const [voiceChatOpen, setVoiceChatOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [conversations, setConversations] = useState<ConversationItem[]>([]);
@@ -266,7 +269,9 @@ export default function Workspace({
   );
   const [notice, setNotice] = useState<string | null>(null);
   const [noticeIsError, setNoticeIsError] = useState(false);
-  const [remainingFreePrompts, setRemainingFreePrompts] = useState<number | null>(5);
+  const [remainingFreePrompts, setRemainingFreePrompts] = useState<number | null>(
+    10,
+  );
   const [attachments, setAttachments] = useState<LocalAttachment[]>([]);
   const [attachmentNotice, setAttachmentNotice] = useState<string | null>(null);
   const [recording, setRecording] = useState(false);
@@ -383,6 +388,79 @@ export default function Workspace({
     textareaRef.current?.focus();
   }, [active, preferences.autoFocusComposer]);
 
+  useEffect(() => {
+    if (!authReady || user) return;
+    let cancelled = false;
+    fetch("/api/chat", { cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data: unknown) => {
+        if (cancelled || typeof data !== "object" || data === null) return;
+        const remaining = (data as { remainingFreePrompts?: unknown })
+          .remainingFreePrompts;
+        if (typeof remaining === "number") {
+          setRemainingFreePrompts(remaining);
+        }
+      })
+      .catch(() => {
+        // Sisa prompt hanya informasi tambahan; kegagalan tidak menghalangi chat tamu.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, user]);
+
+  const directProvider =
+    preferences.chatProvider === "auto"
+      ? undefined
+      : preferences.chatProvider;
+
+  const buildDirectMessages = (text: string) =>
+    [
+      ...visibleMessages
+        .filter((message) => message.text.trim())
+        .map((message) => ({
+          role: message.from,
+          content: message.text,
+        })),
+      { role: "user", content: text },
+    ].slice(-20);
+
+  const requestDirectChat = async (text: string): Promise<string> => {
+    const response = await fetch("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        messages: buildDirectMessages(text),
+        ...(directProvider ? { provider: directProvider } : {}),
+      }),
+    });
+    let payload: unknown;
+    try {
+      payload = await response.json();
+    } catch {
+      payload = null;
+    }
+    if (!response.ok) {
+      const errorMessage =
+        typeof payload === "object" &&
+        payload !== null &&
+        "error" in payload &&
+        typeof payload.error === "string"
+          ? payload.error
+          : "Gateway AI gagal memproses pesan. Coba lagi.";
+      throw new Error(errorMessage);
+    }
+    const reply =
+      typeof payload === "object" &&
+      payload !== null &&
+      "reply" in payload &&
+      typeof payload.reply === "string"
+        ? payload.reply.trim()
+        : "";
+    if (!reply) throw new Error("Gateway AI tidak mengirim jawaban teks.");
+    return reply;
+  };
+
   const submit = async () => {
     if (sending) return;
     const text = draft.trim();
@@ -418,15 +496,7 @@ export default function Workspace({
         at: sentAt,
         attachments: submittedAttachments,
       };
-      const requestMessages = [
-        ...visibleMessages
-          .filter((message) => message.text.trim())
-          .map((message) => ({
-            role: message.from,
-            content: message.text,
-          })),
-        { role: "user", content: text },
-      ].slice(-20);
+      const requestMessages = buildDirectMessages(text);
 
       setMessages((prev) => [...prev, userMessage]);
       setDraft("");
@@ -442,10 +512,7 @@ export default function Workspace({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             messages: requestMessages,
-            provider:
-              preferences.chatProvider === "ninerouter"
-                ? "ninerouter"
-                : "openrouter",
+            ...(directProvider ? { provider: directProvider } : {}),
           }),
         });
         let payload: unknown;
@@ -459,8 +526,11 @@ export default function Workspace({
           setMessages((prev) => prev.filter((message) => message.id !== sentAt));
           setDraft(text);
           setAttachments(submittedAttachments);
-          setNotice("Batas 5 prompt gratis sudah habis. Masuk untuk melanjutkan.");
+          setNotice(
+            "Batas 10 prompt gratis sudah habis. Masuk untuk melanjutkan.",
+          );
           setNoticeIsError(true);
+          setRemainingFreePrompts(0);
           onPromptLimitReached();
           return;
         }
@@ -493,6 +563,11 @@ export default function Workspace({
             payload.remainingFreePrompts === null)
             ? payload.remainingFreePrompts
             : null;
+        const shouldSuggestSignIn =
+          typeof payload === "object" &&
+          payload !== null &&
+          "shouldSuggestSignIn" in payload &&
+          payload.shouldSuggestSignIn === true;
         setRemainingFreePrompts(remaining);
         setMessages((prev) => [
           ...prev,
@@ -505,8 +580,18 @@ export default function Workspace({
           },
         ]);
         if (remaining === 0) {
-          setNotice("Batas 5 prompt gratis sudah habis. Masuk untuk melanjutkan.");
+          setNotice(
+            "Batas 10 prompt gratis sudah habis. Masuk untuk melanjutkan.",
+          );
           setNoticeIsError(false);
+        } else if (shouldSuggestSignIn && typeof remaining === "number") {
+          setNotice(
+            `${t("Kamu sudah memakai")} ${10 - remaining} ${t(
+              "dari 10 prompt gratis. Masuk agar riwayat chat tersimpan.",
+            )}`,
+          );
+          setNoticeIsError(false);
+          onSuggestSignIn();
         } else if (submittedAttachments.length > 0) {
           setNotice("Lampiran tetap lokal; hanya teks yang dikirim ke gateway AI.");
           setNoticeIsError(false);
@@ -610,6 +695,46 @@ export default function Workspace({
         },
       ]);
     } catch (err: unknown) {
+      const backendUnavailable =
+        err instanceof ApiError && (err.status === 0 || err.status === 503);
+      if (backendUnavailable && text) {
+        try {
+          const reply = await requestDirectChat(text);
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `fallback-${Date.now()}`,
+              from: "assistant",
+              text: reply,
+              at: Date.now(),
+              attachments: [],
+              error: null,
+            },
+          ]);
+          setNotice(
+            "Agent backend sedang tidak tersedia; jawaban diberikan lewat mode chat langsung. Riwayat agent dan dokumen belum tersimpan.",
+          );
+          setNoticeIsError(false);
+          return;
+        } catch (fallbackError: unknown) {
+          const fallbackMessage =
+            fallbackError instanceof Error
+              ? fallbackError.message
+              : "Gateway AI gagal memproses pesan. Coba lagi.";
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `err-${Date.now()}`,
+              from: "assistant",
+              text: fallbackMessage,
+              at: Date.now(),
+              attachments: [],
+              error: fallbackMessage,
+            },
+          ]);
+          return;
+        }
+      }
       const message =
         err instanceof ApiError
           ? err.message
@@ -970,19 +1095,10 @@ export default function Workspace({
           </select>
         ) : null}
         <span className={workspaceStyles.headerSpacer} />
+        {user ? (
+          <NotificationCenter userId={user.id} onNavigate={onNavigate} />
+        ) : null}
       </header>
-
-      {active === "chat" ? (
-        <button
-          type="button"
-          className="fixed top-16 right-3 z-[35] hidden size-11 cursor-pointer place-items-center rounded-full bg-[#1d4ed8] text-white shadow-[0_8px_24px_rgba(29,78,216,0.2)] transition-[transform,background-color] hover:bg-[#1e40af] active:scale-95 active:bg-[#1e40af] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-ring)] max-[1100px]:grid"
-          aria-label={t("Mulai obrolan suara")}
-          title={t("Mulai obrolan suara")}
-          onClick={() => setVoiceChatOpen(true)}
-        >
-          <AudioLines size={16} aria-hidden="true" />
-        </button>
-      ) : null}
 
       {active === "chat" ? (
         <div className={workspaceStyles.chat}>
@@ -996,7 +1112,7 @@ export default function Workspace({
                         "Tanya materi, unggah PDF/teks untuk dirangkum, atau minta Brexa menyiapkan rencana belajarmu.",
                       )
                     : t(
-                        "Chat teks memakai mode gateway yang dipilih. Kamu bisa mencoba 5 prompt tanpa login; setelah itu masuk untuk melanjutkan. Lampiran dan voice note tetap lokal.",
+                        "Chat teks memakai mode gateway yang dipilih. Kamu bisa mencoba 10 prompt tanpa login; setelah itu masuk untuk melanjutkan. Lampiran dan voice note tetap lokal.",
                       )}
                 </p>
               </div>
@@ -1169,7 +1285,7 @@ export default function Workspace({
                 ))}
                 {sending ? (
                   <p className={workspaceStyles.systemNote} role="status">
-                    {t(user ? "Memproses bersama Brexa..." : "Brexa sedang mengetik...")}
+                    {t(user ? "Brexa sedang berpikir..." : "Brexa sedang mengetik...")}
                   </p>
                 ) : null}
               </div>
@@ -1250,12 +1366,22 @@ export default function Workspace({
               onKeyDown={onKeyDown}
               onAttach={() => fileInputRef.current?.click()}
               onVoiceNote={toggleVoiceRecording}
-              onOpenVoiceChat={() => setVoiceChatOpen(true)}
               onComposerFocus={onComposerFocus}
               onComposerBlur={onComposerBlur}
               onHint={onHint}
               onHintEnd={onIntentEnd}
             />
+            {!user && remainingFreePrompts !== null ? (
+              <p className={workspaceStyles.composerHint}>
+                {remainingFreePrompts > 0
+                  ? `${t("Sisa")} ${remainingFreePrompts} ${t(
+                      "dari 10 prompt gratis untuk tamu.",
+                    )}`
+                  : t(
+                      "Batas 10 prompt gratis sudah habis. Masuk untuk melanjutkan.",
+                    )}
+              </p>
+            ) : null}
             {!preferences.enterToSend ? (
               <p className={workspaceStyles.composerHint}>
                 {t("Enter menambah baris. Ctrl + Enter mengirim pesan.")}
@@ -1311,6 +1437,8 @@ export default function Workspace({
         <Calendar onNavigate={onNavigate} />
       ) : active === "notes" ? (
         <Notes />
+      ) : active === "flow" ? (
+        <FlowDesigner />
       ) : active === "integrations" ? (
         <Integrations />
       ) : active === "settings" ? (
@@ -1337,12 +1465,6 @@ export default function Workspace({
           </div>
         </div>
       )}
-      {active === "chat" ? (
-        <VoiceChatDialog
-          open={voiceChatOpen}
-          onOpenChange={setVoiceChatOpen}
-        />
-      ) : null}
     </main>
   );
 }

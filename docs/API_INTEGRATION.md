@@ -18,9 +18,11 @@ Browser (Next.js App Router)
                                  -> pilihan OpenRouter atau NineRouter
 ```
 
-FastAPI tidak memakai service-role key untuk request pengguna. Data diambil
-dengan token pengguna dan dibatasi lagi oleh RLS. Jangan meneruskan key AI atau
-service-role ke browser.
+FastAPI tidak memakai service-role key untuk request pengguna biasa. Data
+diambil dengan token pengguna dan dibatasi lagi oleh RLS. Service-role dipakai
+loop penjadwal notifikasi latar dan koneksi OAuth lintas pengguna bila
+dikonfigurasi. Tabel `integration_connections` tidak memiliki grant untuk
+`anon`/`authenticated`. Jangan meneruskan key AI atau service-role ke browser.
 
 ## Format error
 
@@ -64,6 +66,19 @@ pengecualian.
 | `POST /api/v1/conversations/{conversation_id}/messages` | Ya | `{content, document_ids?, provider?}`; maksimal 10.000 karakter dan 5 dokumen; provider opsional `openrouter` atau `ninerouter` | `ChatTurnResponse` (201): pesan user/assistant, trace, pending approvals, `error?` | `sendConversationMessage`; chat LangGraph |
 | `GET /api/v1/approvals?status=&conversation_id=` | Ya | Filter opsional `status` dan `conversation_id` | `ApprovalItem[]` | `listApprovals`; dashboard dan riwayat chat |
 | `POST /api/v1/approvals/{approval_id}/decision` | Ya | `{decision: "approve" \| "reject"}` | `ApprovalItem`; permintaan keputusan ulang menghasilkan 409 | `decideApproval`; tombol persetujuan di chat/dashboard |
+| `GET /api/v1/notifications?unread_only=&limit=` | Ya | Query opsional `unread_only`, `limit` 1–100 | `NotificationItem[]` | `listNotifications`; pusat notifikasi |
+| `GET /api/v1/notifications/unread-count` | Ya | — | `{count}` | `unreadCount`; lonceng notifikasi |
+| `POST /api/v1/notifications/sync` | Ya | — | `NotificationSyncOut`: notifikasi, jumlah belum dibaca, waktu sinkronisasi | `syncNotifications`; polling 60 detik saat halaman terbuka; membuat pengingat deadline tugas & agenda secara idempoten |
+| `POST /api/v1/notifications/read-all` | Ya | — | `{updated}` | `markAllNotificationsRead` |
+| `PATCH /api/v1/notifications/{id}/read` | Ya | — | `NotificationItem` | `markNotificationRead` |
+| `DELETE /api/v1/notifications/{id}` | Ya | — | 204 | `deleteNotification` |
+| `GET /api/v1/notifications/preferences` | Ya | — | `NotificationPreferencesOut`: `browser_enabled`, `in_app_enabled`, `reminder_minutes`, `updated_at` | `getNotificationPreferences`; Pengaturan > Notifikasi |
+| `PUT /api/v1/notifications/preferences` | Ya | `{browser_enabled, in_app_enabled, reminder_minutes}`; `reminder_minutes` 5–10080 | `NotificationPreferencesOut` | `saveNotificationPreferences` |
+| `POST /api/v1/notifications/scheduler/run` | Header `X-Cron-Secret` | — | `{users, notifications}`; 401 bila secret tidak cocok | Dipicu cron eksternal atau loop lifespan backend |
+| `GET /api/v1/integrations/status` | Opsional | Bearer JWT bila tersedia | `{items: [{id, name, available, connected, detail}]}` status nyata konfigurasi server dan koneksi akun untuk Google Calendar, Gmail, Notion | `fetchIntegrationsStatus`; halaman Integrasi dan Pengaturan > Integrasi |
+| `POST /api/v1/integrations/{provider}/connect` | Ya | `provider`: `google_calendar`, `gmail`, `notion`; butuh kredensial OAuth + `SUPABASE_SERVICE_ROLE_KEY` | `{authorize_url}`; 503 bila belum dikonfigurasi, 404 untuk provider tak dikenal | `connectIntegration`; tombol Hubungkan |
+| `GET /api/v1/integrations/{provider}/callback` | State HMAC | Query `code`, `state` dari penyedia | Redirect 302 ke `<FRONTEND_URL>/integrations?integration=connected\|error&provider=...` | Menyimpan token terenkripsi di server (tabel `integration_connections`) |
+| `DELETE /api/v1/integrations/{provider}` | Ya | `provider`: `google_calendar`, `gmail`, `notion` | 204; token dihapus dan token Google dicabut bila memungkinkan | `disconnectIntegration`; tombol Putuskan |
 
 Schema lengkap untuk resource utama:
 
@@ -86,37 +101,82 @@ Schema lengkap untuk resource utama:
 NineRouter yang dikonfigurasi; API key tidak pernah dikirim ke browser.
 `POST /api/chat` menerima
 `{messages: [{role: "user"|"assistant", content: string}], provider?}`, dengan
-`provider` bernilai `openrouter` atau `ninerouter` (default `openrouter`).
-Sukses mengembalikan `{reply, remainingFreePrompts}`; error
+`provider` bernilai `auto`, `openrouter`, atau `ninerouter` (default `auto`).
+Sukses mengembalikan
+`{reply, remainingFreePrompts, shouldSuggestSignIn, provider}`; error
 mengembalikan `{error, ...}`. Route membatasi jumlah/panjang pesan dan memberi
-maksimum lima prompt untuk tamu menggunakan cookie bertanda tangan. Pilihan
-provider diatur melalui Pengaturan > Model AI. NineRouter tersedia jika
-`NINEROUTER_BASE_URL`, `NINEROUTER_API_KEY`, dan `NINEROUTER_MODEL` lengkap
-untuk route tamu di `.env.local` atau backend di `backend/.env`; OpenRouter
-memakai konfigurasi `OPENROUTER_*`. Semua API key hanya dibaca di server.
-Mode otomatis menjaga gateway default backend untuk chat setelah login dan
-memakai OpenRouter Free untuk chat tamu.
+maksimum sepuluh prompt untuk tamu menggunakan cookie bertanda tangan
+(`brekverse-chat-trial`, HMAC). Setiap tiga prompt (`shouldSuggestSignIn`)
+aplikasi menawarkan masuk; tawaran itu boleh dilewati, dan setelah sepuluh
+prompt masuk diperlukan. `GET /api/chat` juga mengembalikan
+`freePromptLimit` dan `remainingFreePrompts` agar sisa jatah tamu terbaca saat
+halaman dibuka. Pada mode
+`auto` (dan bila provider pilihan gagal/timeout), route mencoba NineRouter
+lebih dulu lalu fallback ke OpenRouter; urutan ini sama dengan backend.
+NineRouter tersedia jika `NINEROUTER_BASE_URL`, `NINEROUTER_API_KEY`, dan
+`NINEROUTER_MODEL` lengkap; OpenRouter memakai konfigurasi `OPENROUTER_*`.
+Semua API key hanya dibaca di server.
+
+Pemeriksaan origin `POST /api/chat` memakai header `Sec-Fetch-Site` bila ada,
+lalu membandingkan `Origin` dengan origin dari `Host` dan `x-forwarded-host` /
+`x-forwarded-proto`. Ini menjaga tamu yang membuka aplikasi dari HP lewat IP
+LAN, tunnel, atau reverse proxy agar tidak menerima 403 "Permintaan tidak
+diizinkan".
+
+## Route Next.js untuk akses Gmail dari login Google
+
+Login Google meminta scope `gmail.readonly` dan `gmail.send`. Token Google
+disimpan Supabase pada sesi (`provider_token`) dan hanya dibaca di server.
+
+| Method & URL | Auth | Response sukses | Keterangan |
+| --- | --- | --- | --- |
+| `GET /api/google/gmail` | Sesi Supabase dengan `provider_token` | `{connected: true, email, messages_total, has_refresh_token}` | Memanggil `gmail.googleapis.com/gmail/v1/users/me/profile` dengan token sesi. 401 bila belum ada token Google, 403 bila token tidak punya izin Gmail, 502/504 bila Gmail API gagal. Token tidak pernah dikembalikan ke pemanggil. |
+
+Helper `getGoogleProviderSession()` di `src/lib/google/provider-session.ts`
+dipakai route server untuk membaca token tersebut.
+
+Semua panggilan data dari browser memakai proxy same-origin
+`/api/backend/[...path]` di Next.js. Proxy meneruskan request ke URL
+`BACKEND_URL` (fallback `NEXT_PUBLIC_API_BASE_URL`, lalu
+`http://localhost:8000`) di sisi server, sehingga browser pengguna tidak perlu
+bisa menjangkau `localhost` backend. Respons error 503/504 dari proxy
+menunjukkan backend belum dapat dihubungi atau timeout.
 
 ## Auth dan cakupan fitur
 
 - Daftar/masuk/keluar, pemulihan password, callback PKCE, dan pemantauan sesi
   menggunakan Supabase Auth melalui `src/features/auth/` dan klien Supabase.
   Tidak ada endpoint auth FastAPI terpisah.
+- Halaman masuk/daftar (dan dialog auth di workspace) menyediakan **Masuk dengan
+  Google** lewat `signInWithOAuth` Supabase. Tombol ini memakai PKCE dan
+  mengembalikan pengguna ke `/auth/callback`, yang menukar `code` menjadi sesi
+  cookie lalu mengarahkan ke `next` internal (allowlist halaman). Agar aktif,
+  provider Google harus diaktifkan di dashboard Supabase dengan Client ID/Secret
+  OAuth Google dan redirect URI `${SUPABASE_URL}/auth/v1/callback`; tanpa itu
+  Supabase membalas 400 `provider is not enabled`.
 - `src/proxy.ts` memperbarui sesi Supabase. Workspace sengaja dapat dibuka
   sebagai tamu; endpoint data FastAPI tetap mewajibkan JWT. Ini bukan jaminan
   proteksi route berbasis server untuk halaman workspace.
-- Dashboard, tasks, notes, calendar, chat, dokumen chat, dan approval memakai
-  data backend nyata. Integrasi Google Calendar/Gmail/WhatsApp/Notion belum
-  tersedia; nilai `source` bukan bukti koneksi eksternal.
+- Dashboard, tasks, notes, calendar, chat, dokumen chat, approval, notifikasi,
+  dan pengaturan notifikasi memakai data backend nyata. Google Calendar, Gmail,
+  dan Notion dapat dihubungkan lewat OAuth resmi (token disimpan server-side di
+  `integration_connections`), tetapi sinkronisasi jadwal, fitur email agent,
+  dan ekspor catatan Notion belum diaktifkan; nilai `source` bukan bukti
+  koneksi eksternal.
 - Dokumen dapat diunggah, dilihat dari metadata/teks hasil ekstraksi melalui
   API, dan dipakai sebagai konteks chat. Belum ada route unduh konten mentah.
 
 ## Pengembangan lokal
 
-- Frontend: `NEXT_PUBLIC_API_BASE_URL=http://localhost:8000` (default) dan
-  `npm run dev` di port 3000.
+- Frontend: `BACKEND_URL=http://localhost:8000` (default; dipakai proxy
+  `/api/backend`) dan `npm run dev` di port 3000.
 - Backend: `CORS_ORIGINS=http://localhost:3000` (default) dan Uvicorn di port
-  8000.
+  8000. Jalankan migrasi `0005_notifications.sql` dan
+  `0006_integration_connections.sql` agar endpoint notifikasi, preferensi
+  pengingat, dan koneksi OAuth memiliki tabel dengan RLS. Untuk OAuth lokal,
+  isi `BACKEND_PUBLIC_URL=http://localhost:8000`,
+  `FRONTEND_URL=http://localhost:3000`, serta kredensial `GOOGLE_*`/`NOTION_*`
+  dan `SUPABASE_SERVICE_ROLE_KEY`.
 - Salin nilai konfigurasi non-secret ke `.env.local` dan `backend/.env`.
   Gunakan publishable/anon key Supabase di frontend; simpan key AI serta
   service-role key hanya pada environment server-side.

@@ -6,11 +6,14 @@ import {
   KeyRound,
   ListChecks,
   Plug,
+  RefreshCw,
   Server,
   ShieldCheck,
 } from "lucide-react";
 import {
   fetchBackendHealth,
+  probeAIGateway,
+  type AIGatewayProbe,
   type HealthStatus,
 } from "../../lib/api/backend";
 import {
@@ -51,6 +54,29 @@ export default function ModelPage() {
   const [guestGateways, setGuestGateways] =
     useState<GuestGatewayAvailability | null>(null);
   const [guestGatewayStatusError, setGuestGatewayStatusError] = useState(false);
+  const [gatewayProbe, setGatewayProbe] = useState<AIGatewayProbe | null>(null);
+  const [probingGateway, setProbingGateway] = useState(false);
+
+  const checkBackend = () => {
+    setChecking(true);
+    fetchBackendHealth()
+      .then((data) => setHealth(data))
+      .catch(() => setHealth(null))
+      .finally(() => setChecking(false));
+  };
+
+  const checkGateway = () => {
+    setProbingGateway(true);
+    probeAIGateway()
+      .then((data) => setGatewayProbe(data))
+      .catch(() => setGatewayProbe({
+        connected: false,
+        provider: null,
+        model: health?.ai_model || "",
+        message: "Tidak dapat menghubungi backend.",
+      }))
+      .finally(() => setProbingGateway(false));
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -68,6 +94,26 @@ export default function ModelPage() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (!health?.ai_gateway_configured) return;
+    let cancelled = false;
+    probeAIGateway()
+      .then((data) => {
+        if (!cancelled) setGatewayProbe(data);
+      })
+      .catch(() => {
+        if (!cancelled) setGatewayProbe({
+          connected: false,
+          provider: null,
+          model: health.ai_model,
+          message: "Tidak dapat menghubungi backend.",
+        });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [health?.ai_gateway_configured, health?.ai_model]);
 
   useEffect(() => {
     let cancelled = false;
@@ -128,11 +174,17 @@ export default function ModelPage() {
       icon: Plug,
       title: "Gateway AI (NineRouter / OpenRouter)",
       description: "Gateway model melalui backend FastAPI (NineRouter utama, OpenRouter fallback).",
-      status: checking
-        ? "Memeriksa..."
-        : health?.ai_gateway_configured
-          ? "Terkonfigurasi"
-          : "Belum dikonfigurasi",
+      status: probingGateway
+        ? "Menguji..."
+        : gatewayProbe
+          ? gatewayProbe.connected
+            ? `Terhubung (${gatewayProbe.provider === "ninerouter" ? "NineRouter" : "OpenRouter"})`
+            : "Tidak dapat dipanggil"
+          : checking
+            ? "Memeriksa..."
+            : health?.ai_gateway_configured
+              ? "Terkonfigurasi - belum diuji"
+              : "Belum dikonfigurasi",
     },
     {
       icon: KeyRound,
@@ -166,7 +218,11 @@ export default function ModelPage() {
 
   const pageBadge = checking
     ? "Memeriksa..."
-    : health?.ai_gateway_configured
+    : probingGateway
+      ? "Menguji..."
+      : gatewayProbe?.connected
+        ? "Terhubung"
+        : health?.ai_gateway_configured
       ? "Aktif"
       : health
         ? "Menunggu API key"
@@ -187,7 +243,7 @@ export default function ModelPage() {
       >
         <Row
           title="Mode AI"
-          description="Otomatis mengikuti gateway backend setelah masuk; untuk chat tamu, otomatis memakai OpenRouter Free."
+          description="Otomatis mencoba NineRouter lebih dulu lalu OpenRouter sebagai cadangan, untuk chat tamu maupun setelah masuk."
         >
           <select
             aria-label={t("Mode AI")}
@@ -251,6 +307,30 @@ export default function ModelPage() {
             </div>
           );
         })}
+        <div className={styles.divider} />
+        <div className={styles.actionRow}>
+          <span className={styles.actionText}>
+            {gatewayProbe
+              ? gatewayProbe.message
+              : "Uji koneksi dengan mengirim permintaan kecil ke model."}
+          </span>
+          <button
+            type="button"
+            className={styles.actionBtn}
+            onClick={() => {
+              checkBackend();
+              checkGateway();
+            }}
+            disabled={checking || probingGateway}
+          >
+            <RefreshCw
+              size={13}
+              strokeWidth={1.8}
+              className={probingGateway ? "animate-spin" : undefined}
+            />
+            {probingGateway ? "Menguji..." : "Periksa koneksi"}
+          </button>
+        </div>
       </Section>
 
       <Section

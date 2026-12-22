@@ -67,14 +67,26 @@ class DatabaseClient(Protocol):
 class SupabaseRestClient:
     """Klien async PostgREST & Storage Supabase menggunakan JWT pengguna + RLS."""
 
-    def __init__(self, settings: Settings) -> None:
+    def __init__(self, settings: Settings, *, use_service_role: bool = False) -> None:
         self._settings = settings
+        self._use_service_role = use_service_role
 
     def _ensure_configured(self) -> None:
+        if self._use_service_role:
+            if not self._settings.is_supabase_admin_configured:
+                raise ServiceUnavailableError(
+                    "SUPABASE_SERVICE_ROLE_KEY belum dikonfigurasi untuk tugas admin.",
+                )
+            return
         if not self._settings.is_supabase_configured:
             raise ServiceUnavailableError(
                 "Supabase belum dikonfigurasi. Isi SUPABASE_URL dan SUPABASE_ANON_KEY.",
             )
+
+    def _api_key(self) -> str:
+        if self._use_service_role:
+            return self._settings.supabase_service_role_key.strip()
+        return self._settings.supabase_anon_key
 
     def _rest_headers(
         self,
@@ -83,8 +95,12 @@ class SupabaseRestClient:
         prefer: str | None = None,
     ) -> dict[str, str]:
         headers = {
-            "apikey": self._settings.supabase_anon_key,
-            "Authorization": f"Bearer {user.access_token}",
+            "apikey": self._api_key(),
+            "Authorization": (
+                f"Bearer {self._api_key()}"
+                if self._use_service_role
+                else f"Bearer {user.access_token}"
+            ),
             "Content-Type": "application/json",
         }
         if prefer:
@@ -225,8 +241,12 @@ class SupabaseRestClient:
         encoded_path = "/".join(quote(part, safe="") for part in path.split("/"))
         url = f"{self._settings.supabase_url.rstrip('/')}/storage/v1/object/{bucket}/{encoded_path}"
         headers = {
-            "apikey": self._settings.supabase_anon_key,
-            "Authorization": f"Bearer {user.access_token}",
+            "apikey": self._api_key(),
+            "Authorization": (
+                f"Bearer {self._api_key()}"
+                if self._use_service_role
+                else f"Bearer {user.access_token}"
+            ),
             "Content-Type": content_type or "application/octet-stream",
             "x-upsert": "false",
         }
@@ -243,8 +263,12 @@ class SupabaseRestClient:
         encoded_path = "/".join(quote(part, safe="") for part in path.split("/"))
         url = f"{self._settings.supabase_url.rstrip('/')}/storage/v1/object/{bucket}/{encoded_path}"
         headers = {
-            "apikey": self._settings.supabase_anon_key,
-            "Authorization": f"Bearer {user.access_token}",
+            "apikey": self._api_key(),
+            "Authorization": (
+                f"Bearer {self._api_key()}"
+                if self._use_service_role
+                else f"Bearer {user.access_token}"
+            ),
         }
         await self._request("DELETE", url, headers=headers)
 
@@ -252,3 +276,13 @@ class SupabaseRestClient:
 def get_db_client(settings: Settings = Depends(get_settings)) -> DatabaseClient:
     """Provider dependency DatabaseClient untuk FastAPI routers."""
     return SupabaseRestClient(settings)
+
+
+def create_service_db_client(settings: Settings) -> SupabaseRestClient:
+    """Klien lintas pengguna untuk penjadwal latar (butuh service role key)."""
+    return SupabaseRestClient(settings, use_service_role=True)
+
+
+def get_service_db_client(settings: Settings = Depends(get_settings)) -> DatabaseClient:
+    """Provider dependency DatabaseClient dengan service role key."""
+    return create_service_db_client(settings)

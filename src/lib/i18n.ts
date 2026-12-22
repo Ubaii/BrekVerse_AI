@@ -36,6 +36,36 @@ const ENGLISH_COPY: Record<string, string> = {
   "Putar voice note": "Play voice note",
   "Mulai obrolan suara": "Start voice chat",
   "Ngobrol bersama Brexa": "Talk with Brexa",
+  "Ngobrol bareng Brexa": "Talk with Brexa",
+  "Asisten suara BrekVerse AI": "BrekVerse AI voice assistant",
+  "Siap ngobrol": "Ready to talk",
+  Mendengarkan: "Listening",
+  "Sedang berpikir": "Thinking",
+  "Brexa sedang berbicara": "Brexa is speaking",
+  "Riwayat obrolan suara": "Voice conversation",
+  "Tanya atau beri perintah ke Brexa": "Ask or give Brexa a command",
+  "Pesan untuk Brexa": "Message Brexa",
+  "Pilih suara Brexa": "Choose Brexa's voice",
+  "Suara Brexa": "Brexa's voice",
+  "suara pria": "male voice",
+  "suara pilihan browser": "browser voice",
+  "Suara bawaan browser": "Browser default voice",
+  "Browser memilih suara pria jika tersedia; kamu bisa memilih suara lain dari daftar.":
+    "The browser prefers a male voice when available; choose another voice from the list if you like.",
+  "“Buka sidebar”, “Buka tugas”, atau tanyakan sesuatu. Kamu juga bisa bilang “Jelaskan ini” untuk membahas halaman yang sedang dibuka.":
+    "Say “Open navigation”, “Open tasks”, or ask a question. You can also say “Explain this” to discuss the current page.",
+  "Akhiri sesi": "End session",
+  "Mulai bicara": "Start speaking",
+  Berhenti: "Stop",
+  "Hentikan obrolan suara": "Stop voice chat",
+  "Browser ini belum mendukung pengenalan suara. Kamu tetap bisa mengetik.":
+    "This browser does not support speech recognition. You can still type.",
+  "Mikrofon tidak bisa dimulai. Coba tekan tombol mikrofon lagi.":
+    "Could not start the microphone. Try the microphone button again.",
+  "Izin mikrofon ditolak. Izinkan mikrofon di browser untuk ngobrol suara.":
+    "Microphone permission was denied. Allow microphone access in your browser to use voice chat.",
+  "Mikrofon mengalami kendala. Coba mulai ngobrol lagi.":
+    "The microphone encountered an issue. Try starting voice chat again.",
   "Chat teks terhubung ke OpenRouter. Mode suara belum aktif dan rekamannya tetap lokal.":
     "Text chat is connected to OpenRouter. Voice mode is not active and recordings stay local.",
   "Orb Brexa, pratinjau mode suara": "Brexa orb, voice mode preview",
@@ -54,10 +84,10 @@ const ENGLISH_COPY: Record<string, string> = {
     "The microphone is unavailable. Check your browser permissions and try again.",
   "Voice note hanya tersedia di sesi ini. Rekaman tidak dikirim ke OpenRouter.":
     "Voice notes are only available in this session. Recordings are not sent to OpenRouter.",
-  "Chat teks dikirim ke OpenRouter. Kamu bisa mencoba 5 prompt tanpa login; setelah itu masuk untuk melanjutkan. Lampiran dan voice note tetap lokal.":
-    "Text chat is sent to OpenRouter. You can try 5 prompts without signing in; then sign in to continue. Attachments and voice notes stay local.",
-  "Chat teks memakai mode gateway yang dipilih. Kamu bisa mencoba 5 prompt tanpa login; setelah itu masuk untuk melanjutkan. Lampiran dan voice note tetap lokal.":
-    "Text chat uses the selected gateway. You can try 5 prompts without signing in; then sign in to continue. Attachments and voice notes stay local.",
+  "Chat teks dikirim ke OpenRouter. Kamu bisa mencoba 10 prompt tanpa login; setelah itu masuk untuk melanjutkan. Lampiran dan voice note tetap lokal.":
+    "Text chat is sent to OpenRouter. You can try 10 prompts without signing in; then sign in to continue. Attachments and voice notes stay local.",
+  "Chat teks memakai mode gateway yang dipilih. Kamu bisa mencoba 10 prompt tanpa login; setelah itu masuk untuk melanjutkan. Lampiran dan voice note tetap lokal.":
+    "Text chat uses the selected gateway. You can try 10 prompts without signing in; then sign in to continue. Attachments and voice notes stay local.",
   "Mode chat": "Chat mode",
   "Mode AI": "AI mode",
   "OpenRouter Free": "OpenRouter Free",
@@ -65,8 +95,8 @@ const ENGLISH_COPY: Record<string, string> = {
   "Pilihan model chat": "Chat model choice",
   "Pilihan ini tersimpan di perangkat ini dan digunakan saat mengirim chat.":
     "This choice is saved on this device and used when sending chats.",
-  "Otomatis mengikuti gateway backend setelah masuk; untuk chat tamu, otomatis memakai OpenRouter Free.":
-    "Automatic uses the backend gateway when signed in and OpenRouter Free for guest chat.",
+  "Otomatis mencoba NineRouter lebih dulu lalu OpenRouter sebagai cadangan, untuk chat tamu maupun setelah masuk.":
+    "Automatic tries NineRouter first and falls back to OpenRouter, for guest and signed-in chat.",
   "Chat tamu memakai konfigurasi .env.local; chat setelah masuk memakai konfigurasi backend/.env. Opsi NineRouter aktif setelah URL, API key, dan model tersedia.":
     "Guest chat uses .env.local; signed-in chat uses backend/.env. NineRouter is enabled once its URL, API key, and model are configured.",
   "Status opsi chat tamu tidak dapat diperiksa.":
@@ -130,8 +160,13 @@ const ENGLISH_COPY: Record<string, string> = {
     "Supabase is not configured. Set its URL and publishable key in .env.local.",
   "Masuk ke akun terlebih dahulu untuk memakai chat AI.":
     "Sign in first to use AI chat.",
-  "Batas 5 prompt gratis sudah habis. Masuk untuk melanjutkan.":
-    "You have used all 5 free prompts. Sign in to continue.",
+  "Batas 10 prompt gratis sudah habis. Masuk untuk melanjutkan.":
+    "You have used all 10 free prompts. Sign in to continue.",
+  "Kamu sudah memakai": "You have used",
+  "dari 10 prompt gratis. Masuk agar riwayat chat tersimpan.":
+    "of 10 free prompts. Sign in to keep your chat history.",
+  "dari 10 prompt gratis untuk tamu.": "of 10 free prompts as a guest.",
+  Sisa: "Remaining:",
   "Masuk untuk melanjutkan": "Sign in to continue",
   "API key OpenRouter tidak valid atau tidak diizinkan.":
     "The OpenRouter API key is invalid or not authorized.",
@@ -842,6 +877,8 @@ const ADDITIONAL_ENGLISH_COPY: Record<string, string> = {
     "Password is too weak. Use at least 8 characters.",
   "Terlalu banyak percobaan. Tunggu beberapa menit lalu coba lagi.":
     "Too many attempts. Wait a few minutes and try again.",
+  "Masuk dengan Google belum diaktifkan di Supabase. Aktifkan provider Google di dashboard Supabase lalu coba lagi.":
+    "Google sign-in is not enabled in Supabase. Enable the Google provider in the Supabase dashboard and try again.",
   "Sesi tidak ditemukan. Minta tautan atur ulang baru.":
     "Session not found. Request a new reset link.",
   "Kata sandi baru harus berbeda dari kata sandi sebelumnya.":
@@ -893,6 +930,10 @@ const ADDITIONAL_ENGLISH_COPY: Record<string, string> = {
   "Ulangi kata sandi": "Repeat password",
   "Ketik ulang kata sandi": "Type the password again",
   "Memproses...": "Processing...",
+  "Masuk dengan Google": "Sign in with Google",
+  "Daftar dengan Google": "Sign up with Google",
+  "Mengalihkan...": "Redirecting...",
+  atau: "or",
   "Ingat kata sandi?": "Remember your password?",
   "Sudah punya akun?": "Already have an account?",
   "Belum punya akun?": "Don't have an account?",
@@ -964,8 +1005,8 @@ const ADDITIONAL_ENGLISH_COPY: Record<string, string> = {
     "Organizes task due dates, class schedules, and study time in weekly or monthly views. Google Calendar sync is planned with user approval.",
   "Menyimpan rangkuman materi, hasil ringkasan dokumen, dan ide penting agar mudah ditemukan kembali. Fitur penyimpanan dan pencarian masih dalam pengembangan.":
     "Stores material summaries, document summaries, and key ideas so they are easy to find again. Storage and search are still in development.",
-  "Menghubungkan BrekVerse dengan layanan seperti Google Calendar, Gmail, WhatsApp, dan Notion. Setiap koneksi membutuhkan izin pengguna dan dapat dicabut kapan saja. Saat ini belum ada layanan yang terhubung.":
-    "Connects BrekVerse to services such as Google Calendar, Gmail, WhatsApp, and Notion. Every connection requires user permission and can be revoked at any time. No services are connected yet.",
+  "Menghubungkan BrekVerse dengan layanan seperti Google Calendar, Gmail, dan Notion. Setiap koneksi membutuhkan izin pengguna dan dapat dicabut kapan saja. Saat ini belum ada layanan yang terhubung.":
+    "Connects BrekVerse to services such as Google Calendar, Gmail, and Notion. Every connection requires user permission and can be revoked at any time. No services are connected yet.",
   "Mengatur tampilan, preferensi chat, Brexa, privasi, model AI, dan integrasi. Beberapa pengaturan masih menunggu dukungan backend.":
     "Manages appearance, chat preferences, Brexa, privacy, AI models, and integrations. Some settings are still waiting for backend support.",
   "Masuk atau buat akun lewat Supabase Auth untuk menyimpan tugas, catatan, dan riwayat percakapan secara pribadi.":
@@ -1046,7 +1087,7 @@ const ADDITIONAL_ENGLISH_COPY: Record<string, string> = {
   "Ubah atau hapus data": "Change or delete data",
   "Tugas, catatan, dan pengaturan pengguna.":
     "The user's tasks, notes, and settings.",
-  "Email dan WhatsApp atas namamu.": "Email and WhatsApp on your behalf.",
+  "Email atas namamu.": "Email on your behalf.",
   "Buat event eksternal": "Create external events",
   "Acara di kalender atau layanan lain.":
     "Events in the calendar or another service.",
@@ -1225,6 +1266,189 @@ const ADDITIONAL_ENGLISH_COPY: Record<string, string> = {
     "Sensitive actions always ask for your approval.",
   "Agenda disimpan di Supabase; integrasi Google Calendar belum aktif.":
     "Events are saved in Supabase; Google Calendar integration is not active yet.",
+  "Hubungkan akun Google Calendar dengan izin resmi Google. Sinkronisasi jadwal otomatis belum aktif.":
+    "Connect your Google Calendar account with official Google authorization. Automatic schedule sync is not active yet.",
+  "Hubungkan akun Gmail dengan izin resmi Google. Fitur email di agent belum aktif.":
+    "Connect your Gmail account with official Google authorization. Email features in the agent are not active yet.",
+  "Hubungkan workspace Notion dengan izin resmi Notion. Ekspor catatan belum aktif.":
+    "Connect your Notion workspace with official Notion authorization. Note export is not active yet.",
+  "Token OAuth hanya disimpan di server dan bisa dihapus dengan memutuskan koneksi.":
+    "OAuth tokens are stored only on the server and can be removed by disconnecting.",
+  "Hubungkan Google Calendar, Gmail, dan Notion. Status di bawah dibaca langsung dari backend.":
+    "Connect Google Calendar, Gmail, and Notion. The status below is read directly from the backend.",
+  "Hubungkan Google Calendar, Gmail, dan Notion dengan izin eksplisit. Status koneksi dibaca langsung dari backend.":
+    "Connect Google Calendar, Gmail, and Notion with explicit permission. Connection status is read directly from the backend.",
+  "Status integrasi belum dapat dimuat dari backend. Pastikan server FastAPI berjalan.":
+    "Integration status could not be loaded from the backend. Make sure the FastAPI server is running.",
+  "Token OAuth disimpan hanya di server dan dapat dihapus dengan memutuskan koneksi.":
+    "OAuth tokens are stored only on the server and can be removed by disconnecting.",
+  "Tombol Hubungkan membuka halaman izin resmi penyedia layanan.":
+    "The Connect button opens the provider's official authorization page.",
+  "Siap dihubungkan": "Ready to connect",
+  "Terhubung": "Connected",
+  "Tidak diketahui": "Unknown",
+  "Memeriksa status...": "Checking status...",
+  "{count} terhubung": "{count} connected",
+  "{count} siap dihubungkan": "{count} ready to connect",
+  "Masuk untuk menghubungkan": "Sign in to connect",
+  "Putuskan": "Disconnect",
+  "Memutuskan...": "Disconnecting...",
+  "Membuka halaman izin...": "Opening authorization page...",
+  "Integrasi belum dikonfigurasi di server.":
+    "The integration is not configured on the server.",
+  "Gagal memulai koneksi integrasi. Coba lagi.":
+    "Could not start the integration connection. Try again.",
+  "Tutup jendela, sesi suara tetap aktif":
+    "Close window, voice session stays active",
+  "Sedang berpikir": "Thinking",
+  "Brexa sedang berbicara": "Brexa is speaking",
+  "Sesi suara aktif": "Voice session active",
+  "Siap ngobrol": "Ready to chat",
+  "Coba “Apakah ada tugas hari ini?”, “Buka Flow Designer”, “Buka sidebar”, atau “Jelaskan halaman ini”. Kamu juga bisa mengetik perintah atau pertanyaan.":
+    "Try “Do I have any tasks today?”, “Open Flow Designer”, “Open the sidebar”, or “Explain this page”. You can also type commands or questions.",
+  "Suara bawaan browser": "Browser default voice",
+  "suara pria": "male voice",
+  "suara pilihan browser": "browser-selected voice",
+  "suara Indonesia": "Indonesian voice",
+  "suara Indonesia (pria)": "Indonesian voice (male)",
+  "Bahasa lain": "Other languages",
+  "Belum ada suara Bahasa Indonesia di browser ini. Brexa tetap membaca teks Indonesia; pasang paket bahasa Indonesia atau gunakan Microsoft Edge agar suara Indonesia tersedia.":
+    "No Indonesian voice is installed in this browser yet. Brexa will still read Indonesian text; install the Indonesian language pack or use Microsoft Edge to get an Indonesian voice.",
+  "Menutup jendela ini tidak mengakhiri sesi suara—Brexa tetap mendengarkan dan berbicara. Hentikan lewat tombol “Akhiri sesi”. Browser memilih suara Indonesia (pria bila tersedia).":
+    "Closing this window does not end the voice session—Brexa keeps listening and speaking. Stop it with the “End session” button. The browser prefers an Indonesian voice (male when available).",
+  "Hentikan obrolan suara": "Stop voice chat",
+  "Mulai obrolan suara": "Start voice chat",
+  "Menutup jendela ini tidak mengakhiri sesi suara—Brexa tetap mendengarkan dan berbicara. Hentikan lewat tombol “Akhiri sesi”. Browser memilih suara pria jika tersedia.":
+    "Closing this window does not end the voice session—Brexa keeps listening and speaking. Stop it with the “End session” button. The browser prefers a male voice when available.",
+  "Sesi suara Brexa": "Brexa voice session",
+  "Brexa mendengarkan": "Brexa is listening",
+  "Brexa berpikir": "Brexa is thinking",
+  "Brexa berbicara": "Brexa is speaking",
+  "Katakan “Buka tugas” atau tanyakan deadline terdekat.":
+    "Say “Open tasks” or ask about your nearest deadline.",
+  "Buka jendela obrolan suara": "Open voice chat window",
+  "Buka jendela": "Open window",
+  "Akhiri sesi suara": "End voice session",
+  Template: "Template",
+  "Pilih template diagram": "Choose diagram template",
+  "Flowchart alur belajar": "Study flow flowchart",
+  "Use case belajar": "Study use case",
+  "Kanvas kosong": "Empty canvas",
+  "Batalkan perubahan terakhir": "Undo last change",
+  "Batalkan (Ctrl+Z)": "Undo (Ctrl+Z)",
+  Batal: "Undo",
+  "Ulangi perubahan": "Redo change",
+  Ulangi: "Redo",
+  "Simpan diagram di browser": "Save diagram in browser",
+  "Latar PNG": "PNG background",
+  "Pilih latar PNG": "Choose PNG background",
+  "Ekspor diagram sebagai file JSON": "Export diagram as JSON file",
+  "Ekspor JSON": "Export JSON",
+  "Impor diagram dari file JSON": "Import diagram from JSON file",
+  "Impor JSON": "Import JSON",
+  "Ekspor diagram sebagai PNG": "Export diagram as PNG",
+  "Mengekspor...": "Exporting...",
+  "Ekspor PNG": "Export PNG",
+  "Panel alat dan node": "Tools and nodes panel",
+  Alat: "Tools",
+  "Pilih dan seret node": "Select and drag nodes",
+  "Pilih & geser": "Select & drag",
+  "Klik dua node untuk menghubungkannya": "Click two nodes to connect them",
+  "Tambah node": "Add node",
+  "Mulai / Selesai": "Start / End",
+  Proses: "Process",
+  Keputusan: "Decision",
+  "Input / Output": "Input / Output",
+  Aktor: "Actor",
+  "Use Case": "Use Case",
+  "Kanvas diagram Flow": "Flow diagram canvas",
+  "Kanvas masih kosong": "The canvas is still empty",
+  "Tambahkan node dari panel kiri, lalu aktifkan alat Hubungkan untuk menarik panah antar-node.":
+    "Add nodes from the left panel, then turn on the Connect tool to draw arrows between nodes.",
+  "Panel properti diagram": "Diagram properties panel",
+  "Judul diagram": "Diagram title",
+  "Contoh: Alur pengerjaan tugas": "Example: Assignment workflow",
+  "Node terpilih": "Selected node",
+  "Label node": "Node label",
+  "Tulis label node": "Write a node label",
+  "Tekan Enter untuk baris baru. Seret node di kanvas untuk memindahkannya.":
+    "Press Enter for a new line. Drag the node on the canvas to move it.",
+  Duplikat: "Duplicate",
+  "Hapus node terpilih": "Delete selected node",
+  "Hubungan terpilih": "Selected connection",
+  "Label hubungan (opsional)": "Connection label (optional)",
+  "Contoh: Ya / Tidak": "Example: Yes / No",
+  "Hapus hubungan": "Delete connection",
+  "Hapus hubungan terpilih": "Delete selected connection",
+  "Cara pakai": "How to use",
+  "Pilih node atau garis untuk mengubah label dan menghapusnya.":
+    "Select a node or line to edit its label or delete it.",
+  "Seret node untuk memindahkan posisi di kanvas.":
+    "Drag a node to move it around the canvas.",
+  "Aktifkan Hubungkan, lalu klik node asal dan node tujuan untuk membuat panah.":
+    "Turn on Connect, then click the source node and the target node to create an arrow.",
+  "Tekan Delete untuk menghapus item terpilih, Esc untuk batal memilih.":
+    "Press Delete to remove the selected item, Esc to clear the selection.",
+  node: "nodes",
+  hubungan: "connections",
+  kanvas: "canvas",
+  "Tersimpan otomatis di browser pukul": "Auto-saved in this browser at",
+  "Perubahan disimpan otomatis di browser ini.":
+    "Changes are saved automatically in this browser.",
+  "Ekspor PNG merender diagram ke gambar 2× resolusi. Ekspor JSON menyimpan diagram agar bisa diimpor kembali.":
+    "Export PNG renders the diagram at 2× resolution. Export JSON saves the diagram so it can be imported again.",
+  "Flow Designer": "Flow Designer",
+  "Aku asisten AI di BrekVerse. Aku bebas terbang ke seluruh layar, jadi dekatkan saja kursor ke menu mana pun: aku akan menghampiri, menunjuk, lalu menjelaskan bagian itu. Kamu juga bisa ngobrol suara denganku lewat menu Ngobrol bareng Brexa.":
+    "I'm the AI assistant in BrekVerse. I can fly anywhere on screen, so just move your cursor near any menu: I'll come over, point, and explain that section. You can also talk to me by voice through the Talk with Brexa menu.",
+  "Ini Flow Designer. Mau menggambar diagram alur atau use case?":
+    "This is Flow Designer. Want to draw a flowchart or use case diagram?",
+  "Ruang utama untuk mengobrol dengan agent BrekVerse: bertanya, merangkum dokumen PDF/teks, menyusun rencana belajar, dan menjalankan langkah agent dengan persetujuan. Setelah masuk, percakapan dan dokumen tersimpan di akunmu; tamu mendapat 10 prompt gratis lewat gateway server.":
+    "The main space to chat with the BrekVerse agent: ask questions, summarize PDF/text documents, plan your studies, and run agent steps with approval. Once signed in, conversations and documents are saved to your account; guests get 10 free prompts through the server gateway.",
+  "Membuka ruang chat kosong. Setelah masuk, percakapan baru tersimpan di akunmu; tamu memakai sesi sementara tanpa riwayat.":
+    "Opens an empty chat space. Once signed in, new conversations are saved to your account; guests use a temporary session without history.",
+  "Menampilkan ringkasan dari akunmu: tugas prioritas, agenda terdekat, progres tugas, aktivitas, dan permintaan persetujuan agent. Saat belum masuk atau backend belum terhubung, halaman menampilkan status kosong yang jujur.":
+    "Shows a summary from your account: priority tasks, upcoming events, task progress, activity, and agent approval requests. When you are not signed in or the backend is not connected, the page shows an honest empty state.",
+  "Mengelola tugas dengan mata kuliah, deadline, prioritas, dan status pengerjaan. Setelah masuk, tugas tersimpan di akunmu dan pengingat deadline dapat muncul lewat notifikasi.":
+    "Manages tasks with courses, due dates, priorities, and progress status. Once signed in, tasks are saved to your account and due-date reminders can appear through notifications.",
+  "Mengatur jadwal dan agenda dalam tampilan hari, minggu, dan bulan. Agenda tersimpan di akunmu setelah masuk. Koneksi Google Calendar sudah bisa diotorisasi, tetapi sinkronisasi jadwal otomatis belum aktif.":
+    "Organizes schedules and events in day, week, and month views. Events are saved to your account once signed in. Google Calendar can be authorized, but automatic schedule sync is not active yet.",
+  "Menyimpan catatan belajar beserta pencarian judul dan isi. Setelah masuk, catatan tersimpan di akunmu.":
+    "Stores study notes with title and content search. Once signed in, notes are saved to your account.",
+  "Flow Designer untuk menggambar flowchart, use case, dan diagram alur lain. Seret node, hubungkan dengan panah, ubah label, pakai template, lalu ekspor hasilnya sebagai PNG atau JSON. Diagram tersimpan otomatis di browser ini.":
+    "Flow Designer for drawing flowcharts, use cases, and other diagrams. Drag nodes, connect them with arrows, edit labels, use templates, and export the result as PNG or JSON. Diagrams are auto-saved in this browser.",
+  "Menghubungkan akun Google Calendar, Gmail, dan Notion lewat OAuth resmi. Status koneksi dibaca dari backend; sinkronisasi jadwal, fitur email agent, dan ekspor catatan Notion belum aktif.":
+    "Connects Google Calendar, Gmail, and Notion accounts via official OAuth. Connection status is read from the backend; schedule sync, agent email features, and Notion note export are not active yet.",
+  "Mengatur tampilan, preferensi chat, perilaku Brexa, notifikasi, model AI, dan integrasi. Preferensi tampilan disimpan di browser ini.":
+    "Manages appearance, chat preferences, Brexa's behavior, notifications, AI models, and integrations. Appearance preferences are saved in this browser.",
+  "Masuk atau buat akun lewat Supabase Auth untuk menyimpan tugas, catatan, kalender, dan riwayat percakapan secara pribadi.":
+    "Sign in or create an account via Supabase Auth to privately save tasks, notes, calendar events, and conversation history.",
+  "Lampirkan dokumen atau foto dari perangkat. Setelah masuk, file PDF, TXT, MD, dan CSV diunggah ke backend untuk dianalisis agent; gambar dipratinjau secara lokal.":
+    "Attach a document or photo from your device. Once signed in, PDF, TXT, MD, and CSV files are uploaded to the backend for the agent to analyze; images are previewed locally.",
+  "Ringkasan kalender": "Calendar summary",
+  "Agenda minggu ini": "This week's events",
+  "Agenda berikutnya": "Next event",
+  "Masuk untuk melihat agenda": "Sign in to see your schedule",
+  "Belum ada agenda mendatang": "No upcoming events yet",
+  "Menunggu data agenda": "Waiting for calendar data",
+  "agenda bulan ini": "events this month",
+  "Lompat ke agenda": "Jump to event",
+  "Agenda cepat": "Quick add",
+  "Rentang minggu ini": "This week range",
+  "Garis waktu agenda": "Event timeline",
+  "Tambah agenda": "Add event",
+  "Tambahkan agenda untuk tanggal ini di panel Agenda.":
+    "Add an event for this date in the Agenda panel.",
+  "Buka halaman Integrasi untuk menghubungkan Google Calendar.":
+    "Open the Integrations page to connect Google Calendar.",
+  "Agenda disimpan di Supabase; sinkronisasi Google Calendar otomatis belum aktif.":
+    "Events are stored in Supabase; automatic Google Calendar sync is not active yet.",
+  "Kata": "Words",
+  "karakter": "characters",
+  "Progres tugas": "Task progress",
+  "dari": "of",
+  "selesai": "done",
+  "Pilih catatan": "Select a note",
+  "Catatan aktif": "Active note",
 };
 
 export function translate(language: AppLanguage, source: string): string {

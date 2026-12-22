@@ -11,14 +11,24 @@ import { useTranslate } from "@/lib/i18n";
 type AuthPageProps = {
   initialMode?: AuthMode;
   initialNotice?: string | null;
+  redirectTo?: string;
 };
+
+function safeRedirectTarget(target?: string): string {
+  if (!target || !target.startsWith("/") || target.startsWith("//")) {
+    return "/";
+  }
+  return target;
+}
 
 export default function AuthPage({
   initialMode = "masuk",
   initialNotice,
+  redirectTo,
 }: AuthPageProps) {
   const router = useRouter();
   const t = useTranslate();
+  const destination = safeRedirectTarget(redirectTo);
 
   return (
     <main className="relative flex min-h-dvh flex-col items-center justify-center bg-[var(--app-bg)] px-5 py-12 text-[var(--app-text)]">
@@ -36,9 +46,10 @@ export default function AuthPage({
           as="h1"
           initialMode={initialMode}
           initialNotice={initialNotice}
+          redirectTo={destination}
           routeLinks
           onAuthenticated={() => {
-            router.push("/");
+            router.push(destination);
             router.refresh();
           }}
         />

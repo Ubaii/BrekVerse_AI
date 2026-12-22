@@ -128,7 +128,20 @@ export default function SettingsPanel({
 }: SettingsPanelProps) {
   const preferences = useAppPreferences();
   const t = useTranslate();
-  const [page, setPage] = useState<SettingsPageId>("tampilan");
+  const [page, setPage] = useState<SettingsPageId>(() => {
+    if (typeof window === "undefined") return "tampilan";
+    try {
+      const stored = window.localStorage.getItem("brekverse-settings-tab");
+      if (!stored) return "tampilan";
+      window.localStorage.removeItem("brekverse-settings-tab");
+      return PAGES.some((item) => item.id === stored)
+        ? (stored as SettingsPageId)
+        : "tampilan";
+    } catch {
+      // localStorage dapat diblokir; tetap mulai dari halaman bawaan.
+      return "tampilan";
+    }
+  });
   const [notice, setNotice] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const pageRef = useRef<HTMLDivElement>(null);

@@ -80,3 +80,14 @@ async def get_current_user(
     """Dependency FastAPI untuk endpoint yang membutuhkan autentikasi pengguna."""
     token = extract_bearer_token(authorization)
     return await verify_supabase_token(token, settings)
+
+
+async def get_optional_user(
+    authorization: Annotated[str | None, Header()] = None,
+    settings: Settings = Depends(get_settings),
+) -> AuthenticatedUser | None:
+    """Untuk endpoint publik yang menampilkan status tambahan bila pengguna masuk."""
+    if authorization is None or not authorization.strip():
+        return None
+    token = extract_bearer_token(authorization)
+    return await verify_supabase_token(token, settings)

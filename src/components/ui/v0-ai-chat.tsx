@@ -2,7 +2,6 @@
 
 import type { FormEvent, KeyboardEvent, RefObject } from "react";
 import {
-  AudioLines,
   ArrowUpIcon,
   Mic,
   PlusIcon,
@@ -10,8 +9,14 @@ import {
 } from "lucide-react";
 import { cn } from "cn";
 import { Textarea } from "./textarea";
+import dynamic from "next/dynamic";
 import { useTranslate } from "../../lib/i18n";
-import MagicRings from "../MagicRings";
+
+// Efek WebGL hanya dibutuhkan saat merekam suara; hindari membebani bundle awal.
+const MagicRings = dynamic(() => import("../MagicRings"), {
+  ssr: false,
+  loading: () => null,
+});
 
 type VercelV0ChatProps = {
   value: string;
@@ -27,7 +32,6 @@ type VercelV0ChatProps = {
   onKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
   onAttach: () => void;
   onVoiceNote: () => void;
-  onOpenVoiceChat: () => void;
   onComposerFocus: (rect: DOMRect) => void;
   onComposerBlur: () => void;
   onHint: (id: string, rect: DOMRect) => void;
@@ -48,7 +52,6 @@ export function VercelV0Chat({
   onKeyDown,
   onAttach,
   onVoiceNote,
-  onOpenVoiceChat,
   onComposerFocus,
   onComposerBlur,
   onHint,
@@ -138,15 +141,6 @@ export function VercelV0Chat({
     )}
   </button>
 </div>
-        <button
-          type="button"
-          className="hidden size-9 shrink-0 cursor-pointer place-items-center rounded-full border border-[var(--app-line-strong)] text-[var(--app-text-soft)] transition-colors hover:bg-[var(--app-active)] hover:text-[var(--app-text-strong)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-ring)] min-[1101px]:grid"
-          aria-label={t("Mulai obrolan suara")}
-          title={t("Mulai obrolan suara")}
-          onClick={onOpenVoiceChat}
-        >
-          <AudioLines size={17} aria-hidden="true" />
-        </button>
         <button
           type="submit"
           className={cn(

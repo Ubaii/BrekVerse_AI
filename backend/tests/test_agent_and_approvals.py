@@ -4,6 +4,7 @@ from tests.conftest import (
     InMemorySupabaseClient,
     build_test_client,
 )
+from app.agents.graph import _build_system_prompt
 
 EXPECTED_STAGES = [
     "understand",
@@ -13,6 +14,20 @@ EXPECTED_STAGES = [
     "verify",
     "report",
 ]
+
+
+def test_brexa_system_prompt_includes_academic_guidance() -> None:
+    prompt = _build_system_prompt(
+        [{"title": "Tugas AI", "status": "todo"}],
+        [{"file_name": "materi.pdf", "extracted_text": "Machine learning adalah..."}],
+    )
+
+    assert "# IDENTITAS" in prompt
+    assert "# URUTAN PRIORITAS" in prompt
+    assert "# MENENTUKAN MODE BANTUAN" in prompt
+    assert "# PERENCANAAN DAN TINDAKAN" in prompt
+    assert "Tugas aktif pengguna saat ini: Tugas AI (todo)." in prompt
+    assert "[materi.pdf]: Machine learning adalah..." in prompt
 
 
 def test_agent_normal_chat_runs_6_stages(fake_db: InMemorySupabaseClient) -> None:

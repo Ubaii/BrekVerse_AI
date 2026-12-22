@@ -1,14 +1,29 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
-import { Bell, BellOff, BellRing } from "lucide-react";
-import { PageHeader, Section } from "./settings-shared";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { Bell, BellOff, BellRing, Save } from "lucide-react";
+import { PageHeader, Section, ToggleRow } from "./settings-shared";
 import { settingsStyles as styles } from "./settings-classes";
 import { useTranslate } from "../../lib/i18n";
+import { useAuth } from "@/features/auth/hooks/use-auth";
+import {
+  ApiError,
+  getNotificationPreferences,
+  saveNotificationPreferences,
+  type NotificationPreferences,
+} from "../../lib/api/backend";
 
 type PermissionStatus = "checking" | "unsupported" | NotificationPermission;
 
 const PERMISSION_EVENT = "brekverse-notification-permission-change";
+
+const REMINDER_OPTIONS = [
+  { value: 15, label: "15 menit sebelum" },
+  { value: 30, label: "30 menit sebelum" },
+  { value: 60, label: "1 jam sebelum" },
+  { value: 180, label: "3 jam sebelum" },
+  { value: 1440, label: "1 hari sebelum" },
+];
 
 function getPermission(): PermissionStatus {
   if (typeof window === "undefined") return "checking";
@@ -36,13 +51,49 @@ const PERMISSION_LABELS: Record<Exclude<PermissionStatus, "checking">, string> =
 
 export default function NotificationsPage() {
   const t = useTranslate();
+  const { ready: authReady, user } = useAuth();
   const permission = useSyncExternalStore(
     subscribePermission,
     getPermission,
-    (): PermissionStatus => "checking"
+    (): PermissionStatus => "checking",
   );
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+
+  const [prefs, setPrefs] = useState<NotificationPreferences | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const loading = Boolean(authReady && user && prefs === null && !loadError);
+  const [saving, setSaving] = useState(false);
+  const [settingsNotice, setSettingsNotice] = useState<string | null>(null);
+  const [settingsError, setSettingsError] = useState<string | null>(null);
+
+  const [browserEnabled, setBrowserEnabled] = useState(true);
+  const [inAppEnabled, setInAppEnabled] = useState(true);
+  const [reminderMinutes, setReminderMinutes] = useState(60);
+
+  useEffect(() => {
+    if (!authReady || !user) return;
+    let cancelled = false;
+    getNotificationPreferences()
+      .then((data) => {
+        if (cancelled) return;
+        setPrefs(data);
+        setBrowserEnabled(data.browser_enabled);
+        setInAppEnabled(data.in_app_enabled);
+        setReminderMinutes(data.reminder_minutes);
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setLoadError(
+          err instanceof ApiError
+            ? err.message
+            : "Preferensi notifikasi belum dapat dimuat dari backend.",
+        );
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, user]);
 
   const requestPermission = async () => {
     if (!("Notification" in window)) {
@@ -73,6 +124,33 @@ export default function NotificationsPage() {
     }
   };
 
+  const savePreferences = async () => {
+    if (saving || !user) return;
+    setSaving(true);
+    setSettingsError(null);
+    setSettingsNotice(null);
+    try {
+      const saved = await saveNotificationPreferences({
+        browser_enabled: browserEnabled,
+        in_app_enabled: inAppEnabled,
+        reminder_minutes: reminderMinutes,
+      });
+      setPrefs(saved);
+      setBrowserEnabled(saved.browser_enabled);
+      setInAppEnabled(saved.in_app_enabled);
+      setReminderMinutes(saved.reminder_minutes);
+      setSettingsNotice("Preferensi notifikasi disimpan.");
+    } catch (err: unknown) {
+      setSettingsError(
+        err instanceof ApiError
+          ? err.message
+          : "Gagal menyimpan preferensi notifikasi.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const Icon =
     permission === "granted"
       ? BellRing
@@ -84,12 +162,7 @@ export default function NotificationsPage() {
     <>
       <PageHeader
         title="Notifikasi"
-        description="Kelola izin notifikasi browser untuk perangkat ini."
-        badge={
-          permission === "checking"
-            ? "Memeriksa..."
-            : PERMISSION_LABELS[permission]
-        }
+        description="Pengingat tugas dan agenda masuk ke aplikasi web dan browser."
       />
 
       <Section
@@ -151,14 +224,130 @@ export default function NotificationsPage() {
         ) : null}
       </Section>
 
+      {!authReady ? null : !user ? (
+        <Section
+          id="settings-notifications-account"
+          title="Pengingat akun"
+          description="Pengingat tugas dan agenda terikat ke akun."
+        >
+          <p className={styles.note}>
+            {t(
+              "Masuk terlebih dahulu untuk mengatur pengingat tugas dan agenda. Pengunjung tanpa akun tetap bisa memakai izin notifikasi browser di atas.",
+            )}
+          </p>
+        </Section>
+      ) : (
+        <Section
+          id="settings-notifications-reminders"
+          title="Pengingat tugas & agenda"
+          description="Disimpan di akun Supabase kamu dan dipakai backend saat membuat pengingat."
+        >
+          {loading && !prefs ? (
+            <p className={styles.note}>{t("Memuat preferensi notifikasi...")}</p>
+          ) : loadError && !prefs ? (
+            <p className={styles.note} role="alert">
+              {t(loadError)}
+            </p>
+          ) : (
+            <>
+              <ToggleRow
+                title="Pengingat dalam aplikasi"
+                description="Tampilkan notifikasi di lonceng header dan toast saat aplikasi terbuka."
+                checked={inAppEnabled}
+                onCheckedChange={setInAppEnabled}
+              />
+              <div className={styles.divider} />
+              <ToggleRow
+                title="Notifikasi browser"
+                description="Tampilkan notifikasi sistem lewat browser saat izin sudah diberikan."
+                checked={browserEnabled}
+                onCheckedChange={setBrowserEnabled}
+              />
+              <div className={styles.divider} />
+              <div className={styles.statusRow}>
+                <div className={styles.rowText}>
+                  <label
+                    htmlFor="settings-reminder-minutes"
+                    className={styles.rowTitle}
+                  >
+                    {t("Waktu pengingat")}
+                  </label>
+                  <span className={styles.rowDesc}>
+                    {t(
+                      "Seberapa awal pengingat dibuat sebelum deadline atau agenda.",
+                    )}
+                  </span>
+                </div>
+                <select
+                  id="settings-reminder-minutes"
+                  value={reminderMinutes}
+                  onChange={(event) =>
+                    setReminderMinutes(Number(event.currentTarget.value))
+                  }
+                  className="h-9 cursor-pointer rounded-lg border border-[var(--app-line-strong)] bg-[var(--app-bg)] px-2.5 text-[12.5px] text-[var(--app-text)] outline-none focus:border-[var(--app-ring)]"
+                >
+                  {REMINDER_OPTIONS.some(
+                    (option) => option.value === reminderMinutes,
+                  ) ? null : (
+                    <option value={reminderMinutes}>
+                      {reminderMinutes} {t("menit sebelum")}
+                    </option>
+                  )}
+                  {REMINDER_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {t(option.label)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className={styles.divider} />
+              <div className={styles.actionRow}>
+                <button
+                  type="button"
+                  className={styles.actionBtn}
+                  onClick={() => void savePreferences()}
+                  disabled={saving}
+                  aria-busy={saving}
+                >
+                  <Save size={14} strokeWidth={1.9} aria-hidden="true" />
+                  {saving ? t("Menyimpan...") : t("Simpan preferensi")}
+                </button>
+              </div>
+              {settingsNotice ? (
+                <p className={styles.notice} role="status">
+                  {t(settingsNotice)}
+                </p>
+              ) : null}
+              {settingsError ? (
+                <p className={styles.notice} role="alert">
+                  {t(settingsError)}
+                </p>
+              ) : null}
+              {loadError && prefs ? (
+                <p className={styles.actionHint} role="alert">
+                  {t(loadError)}
+                </p>
+              ) : null}
+            </>
+          )}
+        </Section>
+      )}
+
       <Section
         id="settings-notifications-limits"
-        title="Batas fitur saat ini"
-        description="Izin browser tidak berarti pengingat otomatis sudah berjalan."
+        title="Cara kerja & batas saat ini"
+        description="Penjelasan jujur tentang kapan pengingat dikirim."
       >
         <p className={styles.note}>
-          Pengingat tugas dan notifikasi saat aplikasi tertutup belum tersedia
-          karena fitur tugas, penjadwalan, dan backend belum terhubung.
+          {t(
+            "Saat kamu masuk, aplikasi menyinkronkan pengingat dari deadline tugas dan agenda kalender setiap 60 detik selama halaman terbuka. Pengingat yang sama tidak dibuat ulang.",
+          )}
+        </p>
+        <div className={styles.divider} />
+        <p className={styles.note}>
+          {t(
+            "Penjadwal latar backend hanya aktif bila SUPABASE_SERVICE_ROLE_KEY diisi; tanpa itu, pengingat bergantung pada sinkronisasi saat pengguna membuka aplikasi.",
+          )}
         </p>
       </Section>
     </>

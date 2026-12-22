@@ -172,3 +172,69 @@ async def test_openrouter_raises_upstream_error_on_http_failure() -> None:
         with pytest.raises(UpstreamError) as exc_info:
             await client.complete([{"role": "user", "content": "Tes"}])
     assert "429" in exc_info.value.message
+
+
+def _dual_gateway_settings() -> Settings:
+    return Settings(
+        _env_file=None,
+        ninerouter_base_url="http://localhost:20128/v1",
+        ninerouter_api_key="ninerouter-test-key",
+        ninerouter_model="gh/gpt-4.1",
+        openrouter_base_url="https://openrouter.ai/api/v1",
+        openrouter_api_key="openrouter-test-key",
+        openrouter_default_model="openrouter/test-model",
+    )
+
+
+async def test_auto_mode_falls_back_on_network_error() -> None:
+    client = OpenRouterClient(_dual_gateway_settings())
+    fallback_response = httpx.Response(
+        status_code=200,
+        json={"choices": [{"message": {"content": "Cadangan OpenRouter."}}]},
+    )
+    mock_post = AsyncMock(
+        side_effect=[httpx.ConnectError("connection refused"), fallback_response]
+    )
+
+    with patch("app.services.ai_gateway.httpx.AsyncClient.post", mock_post):
+        reply = await client.complete([{"role": "user", "content": "Halo"}])
+
+    assert reply == "Cadangan OpenRouter."
+    assert mock_post.await_count == 2
+    assert mock_post.await_args_list[0].args[0] == (
+        "http://localhost:20128/v1/chat/completions"
+    )
+    assert mock_post.await_args_list[1].args[0] == (
+        "https://openrouter.ai/api/v1/chat/completions"
+    )
+
+
+async def test_explicit_provider_falls_back_on_server_error() -> None:
+    client = OpenRouterClient(_dual_gateway_settings(), provider="openrouter")
+    failing_response = httpx.Response(status_code=503, json={"error": "down"})
+    fallback_response = httpx.Response(
+        status_code=200,
+        json={"choices": [{"message": {"content": "Cadangan NineRouter."}}]},
+    )
+    mock_post = AsyncMock(side_effect=[failing_response, fallback_response])
+
+    with patch("app.services.ai_gateway.httpx.AsyncClient.post", mock_post):
+        reply = await client.complete([{"role": "user", "content": "Halo"}])
+
+    assert reply == "Cadangan NineRouter."
+    assert mock_post.await_count == 2
+    assert mock_post.await_args_list[1].args[0] == (
+        "http://localhost:20128/v1/chat/completions"
+    )
+
+
+async def test_all_gateways_failing_reports_combined_error() -> None:
+    client = OpenRouterClient(_dual_gateway_settings())
+    mock_post = AsyncMock(side_effect=httpx.ConnectError("down"))
+
+    with patch("app.services.ai_gateway.httpx.AsyncClient.post", mock_post):
+        with pytest.raises(UpstreamError) as exc_info:
+            await client.complete([{"role": "user", "content": "Halo"}])
+
+    assert "semua gateway ai" in exc_info.value.message.lower()
+    assert mock_post.await_count == 2

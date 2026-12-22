@@ -1,38 +1,35 @@
 import {
   CalendarDays,
   Mail,
-  MessageCircle,
   NotebookText,
   type LucideIcon,
 } from "lucide-react";
 
 export const INTEGRATIONS: {
+  id: string;
   name: string;
   description: string;
   icon: LucideIcon;
 }[] = [
   {
+    id: "google_calendar",
     name: "Google Calendar",
     description:
-      "Rencana: menyinkronkan jadwal kuliah dan deadline setelah backend tersedia.",
+      "Hubungkan akun Google Calendar dengan izin resmi Google. Sinkronisasi jadwal otomatis belum aktif.",
     icon: CalendarDays,
   },
   {
+    id: "gmail",
     name: "Gmail",
     description:
-      "Rencana: membaca dan mengirim email dengan izin eksplisit pengguna.",
+      "Hubungkan akun Gmail dengan izin resmi Google. Fitur email di agent belum aktif.",
     icon: Mail,
   },
   {
-    name: "WhatsApp",
-    description:
-      "Rencana: mengirim pengingat atau pesan setelah koneksi resmi tersedia.",
-    icon: MessageCircle,
-  },
-  {
+    id: "notion",
     name: "Notion",
     description:
-      "Rencana: menyimpan catatan dan ringkasan ke halaman Notion pilihanmu.",
+      "Hubungkan workspace Notion dengan izin resmi Notion. Ekspor catatan belum aktif.",
     icon: NotebookText,
   },
 ];
@@ -40,6 +37,10 @@ export const INTEGRATIONS: {
 export const INTEGRATION_RULES = [
   "Setiap layanan meminta izin eksplisit sebelum data dibaca.",
   "Agent tidak mengirim pesan atau membuat event tanpa persetujuan saat itu.",
-  "Akses bisa dicabut kapan saja; token tidak disimpan di frontend.",
+  "Token OAuth hanya disimpan di server dan bisa dihapus dengan memutuskan koneksi.",
   "Status koneksi hanya berubah setelah backend benar-benar terhubung.",
 ];
+
+export function integrationName(id: string): string {
+  return INTEGRATIONS.find((item) => item.id === id)?.name ?? id;
+}

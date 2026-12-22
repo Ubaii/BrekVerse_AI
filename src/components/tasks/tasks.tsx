@@ -1,6 +1,11 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type FormEvent,
+} from "react";
 import {
   ArrowRight,
   CalendarDays,
@@ -45,11 +50,36 @@ const STATUS_LABELS: Record<TaskStatus, string> = {
 const inputClass =
   "h-9 w-full rounded-lg border border-[var(--app-line-strong)] bg-[var(--app-bg)] px-3 text-[12.5px] text-[var(--app-text)] outline-none placeholder:text-[var(--app-muted)] focus:border-[var(--app-ring)]";
 
+function getTodaySnapshot() {
+  const today = new Date();
+  return `${today.getFullYear()}-${today.getMonth()}-${today.getDate()}`;
+}
+
+function subscribeToToday(onChange: () => void) {
+  window.addEventListener("focus", onChange);
+  document.addEventListener("visibilitychange", onChange);
+  return () => {
+    window.removeEventListener("focus", onChange);
+    document.removeEventListener("visibilitychange", onChange);
+  };
+}
+
 export default function Tasks({ onNavigate }: TasksProps) {
   const t = useTranslate();
   const preferences = useAppPreferences();
   const locale = preferences.language === "en" ? "en-US" : "id-ID";
   const { ready: authReady, user } = useAuth();
+  const todaySnapshot = useSyncExternalStore(
+    subscribeToToday,
+    getTodaySnapshot,
+    () => "",
+  );
+  const todayStartMs = todaySnapshot
+    ? (() => {
+        const [year, month, day] = todaySnapshot.split("-").map(Number);
+        return new Date(year, month, day).getTime();
+      })()
+    : null;
 
   const [tasksState, setTasksState] = useState<TaskItem[]>([]);
   const [settledUserId, setSettledUserId] = useState<string | null>(null);
@@ -239,23 +269,21 @@ export default function Tasks({ onNavigate }: TasksProps) {
           aria-label={t("Ringkasan tugas")}
           className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
         >
-          {metrics.map(({ label, value, note, icon: Icon }) => (
+          {metrics.map(({ label, value, note, icon: Icon }, index) => (
             <article
               key={label}
-              className="rounded-xl border border-[var(--app-line)] bg-[var(--app-surface)] p-4"
+              className="app-rise group rounded-xl border border-[var(--app-line)] bg-[var(--app-surface)] p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--app-line-strong)]"
+              style={{ animationDelay: `${index * 45}ms` }}
             >
               <div className="flex items-center justify-between gap-3">
                 <p className="m-0 text-[12px] text-[var(--app-muted)]">
                   {t(label)}
                 </p>
-                <Icon
-                  size={16}
-                  strokeWidth={1.8}
-                  className="text-[var(--app-text-soft)]"
-                  aria-hidden="true"
-                />
+                <span className="grid size-8 shrink-0 place-items-center rounded-xl border border-[var(--app-line)] bg-[var(--app-hover)] text-[var(--app-text-soft)] transition-transform duration-200 group-hover:scale-105">
+                  <Icon size={15} strokeWidth={1.8} aria-hidden="true" />
+                </span>
               </div>
-              <p className="mb-0 mt-3 text-[27px] font-semibold leading-none text-[var(--app-text-strong)]">
+              <p className="mb-0 mt-2 text-[27px] font-semibold leading-none text-[var(--app-text-strong)]">
                 {value}
               </p>
               <p className="mb-0 mt-2 truncate text-[10.5px] text-[var(--app-muted)]">
@@ -318,7 +346,7 @@ export default function Tasks({ onNavigate }: TasksProps) {
                   />
                 </label>
                 <label className="grid gap-1 text-[11px] text-[var(--app-muted)]">
-                  {t("Mata kuliah")}
+                  {t("Mata kuliah/kategori")}
                   <input
                     id="task-course"
                     name="course"
@@ -428,27 +456,59 @@ export default function Tasks({ onNavigate }: TasksProps) {
                         year: "numeric",
                       }).format(new Date(task.due_at))
                     : "—";
+                  const priorityTone =
+                    task.priority === "high"
+                      ? "bg-rose-500"
+                      : task.priority === "medium"
+                        ? "bg-amber-500"
+                        : "bg-emerald-500";
+                  const isOverdue =
+                    task.status !== "done" &&
+                    task.due_at !== null &&
+                    todayStartMs !== null &&
+                    new Date(task.due_at).getTime() < todayStartMs;
                   return (
                     <li
                       key={task.id}
-                      className="grid items-center gap-2 px-4 py-3 sm:grid-cols-[minmax(220px,1.5fr)_minmax(120px,1fr)_minmax(110px,1fr)_90px_130px_40px] sm:gap-3 sm:px-5"
+                      className="grid items-center gap-2 px-4 py-3 transition-colors hover:bg-[var(--app-hover)]/50 sm:grid-cols-[minmax(220px,1.5fr)_minmax(120px,1fr)_minmax(110px,1fr)_90px_130px_40px] sm:gap-3 sm:px-5"
                     >
                       <span
-                        className={`text-[13px] font-medium ${
+                        className={`flex items-center gap-2 text-[13px] font-medium ${
                           task.status === "done"
                             ? "text-[var(--app-muted)] line-through"
                             : "text-[var(--app-text)]"
                         }`}
                       >
-                        {task.title}
+                        <span
+                          className={`size-1.5 shrink-0 rounded-full ${
+                            task.status === "done"
+                              ? "bg-[var(--app-line-strong)]"
+                              : task.status === "in_progress"
+                                ? "app-live-dot bg-sky-500"
+                                : "bg-[var(--app-muted)]"
+                          }`}
+                          aria-hidden="true"
+                        />
+                        <span className="min-w-0 truncate">{task.title}</span>
                       </span>
                       <span className="truncate text-[12px] text-[var(--app-muted)]">
                         {task.course || "—"}
                       </span>
-                      <span className="text-[12px] text-[var(--app-muted)]">
+                      <span
+                        className={`text-[12px] ${
+                          isOverdue
+                            ? "font-medium text-rose-400"
+                            : "text-[var(--app-muted)]"
+                        }`}
+                      >
                         {dueText}
+                        {isOverdue ? ` · ${t("Terlambat")}` : ""}
                       </span>
-                      <span className="text-[11.5px] text-[var(--app-text-soft)]">
+                      <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-[var(--app-line)] bg-[var(--app-bg)] px-2 py-1 text-[10.5px] text-[var(--app-text-soft)]">
+                        <span
+                          className={`size-1.5 rounded-full ${priorityTone}`}
+                          aria-hidden="true"
+                        />
                         {t(PRIORITY_LABELS[task.priority])}
                       </span>
                       <select
@@ -488,34 +548,40 @@ export default function Tasks({ onNavigate }: TasksProps) {
           </section>
 
           <aside className="grid gap-4">
-            <section className="rounded-xl border border-[var(--app-line)] bg-[var(--app-surface)] p-4">
-              <div className="flex items-center gap-2">
-                <CircleHelp
-                  size={15}
-                  className="text-[var(--app-text-soft)]"
-                  aria-hidden="true"
-                />
+            <section className="app-rise rounded-xl border border-[var(--app-line)] bg-[var(--app-surface)] p-4">
+              <div className="flex items-center justify-between gap-2">
                 <h2 className="m-0 text-[12.5px] font-semibold text-[var(--app-text)]">
-                  {t("Ketersediaan fitur")}
+                  {t("Progres tugas")}
                 </h2>
+                <span className="text-[11px] font-medium tabular-nums text-[var(--app-text-soft)]">
+                  {user && !error && tasks.length > 0
+                    ? `${Math.round((completedCount / tasks.length) * 100)}%`
+                    : "—"}
+                </span>
               </div>
-              <p className="mb-0 mt-2 text-[11.5px] leading-relaxed text-[var(--app-muted)]">
-                {user
-                  ? t(
-                      "Tugas disimpan ke PostgreSQL Supabase melalui FastAPI dengan Row Level Security.",
-                    )
-                  : t(
-                      "Masuk untuk memuat dan menyimpan daftar tugas ke akun Supabase milikmu.",
-                    )}
+              <div
+                className="mt-3 h-2 overflow-hidden rounded-full bg-[var(--app-hover)]"
+                role="progressbar"
+                aria-label={t("Progres tugas")}
+                aria-valuemin={0}
+                aria-valuemax={tasks.length}
+                aria-valuenow={completedCount}
+              >
+                <div
+                  className="h-full rounded-full bg-[var(--app-contrast)] transition-[width] duration-500"
+                  style={{
+                    width:
+                      user && !error && tasks.length > 0
+                        ? `${(completedCount / tasks.length) * 100}%`
+                        : "0%",
+                  }}
+                />
+              </div>
+              <p className="mb-0 mt-2 text-[11px] text-[var(--app-muted)]">
+                {user && !error
+                  ? `${completedCount} ${t("dari")} ${tasks.length} ${t("selesai")}`
+                  : t("Menunggu data tugas")}
               </p>
-              <div className="mt-4 flex items-center justify-between border-t border-[var(--app-line)] pt-3">
-                <span className="text-[11px] text-[var(--app-muted)]">
-                  {t("Status penyimpanan")}
-                </span>
-                <span className="rounded-full border border-[var(--app-line)] px-2 py-1 text-[10px] text-[var(--app-muted)]">
-                  {statusBadge}
-                </span>
-              </div>
             </section>
 
             <section className="rounded-xl border border-[var(--app-line)] bg-[var(--app-surface)] p-4">

@@ -6,12 +6,12 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi.testclient import TestClient
 
-from app.core.auth import AuthenticatedUser, get_current_user
+from app.core.auth import AuthenticatedUser, get_current_user, get_optional_user
 from app.core.config import Settings, get_settings
 from app.core.errors import ServiceUnavailableError, UpstreamError
 from app.main import create_app
 from app.services.ai_gateway import get_ai_gateway
-from app.services.supabase_rest import get_db_client
+from app.services.supabase_rest import get_db_client, get_service_db_client
 
 USER_A = UUID("11111111-1111-1111-1111-111111111111")
 USER_B = UUID("22222222-2222-2222-2222-222222222222")
@@ -157,6 +157,111 @@ class InMemorySupabaseClient:
         self.storage.pop((bucket, path), None)
 
 
+class InMemoryServiceSupabaseClient:
+    """Simulasi klien service_role: lintas pengguna, tetap memakai filter eksplisit."""
+
+    def __init__(self, base: InMemorySupabaseClient) -> None:
+        self._base = base
+        self.tables = base.tables
+        self.storage = base.storage
+
+    async def select(
+        self,
+        table: str,
+        user: AuthenticatedUser,
+        *,
+        filters: dict[str, str] | None = None,
+        or_filter: str | None = None,
+        order: str | None = None,
+        limit: int | None = None,
+    ) -> list[dict[str, Any]]:
+        rows = [
+            dict(row)
+            for row in self.tables[table]
+            if _matches_filters(row, filters, or_filter)
+        ]
+        if order:
+            field, _, direction = order.partition(".")
+            rows.sort(
+                key=lambda item: str(item.get(field) or ""),
+                reverse=(direction == "desc"),
+            )
+        if limit is not None:
+            rows = rows[:limit]
+        return rows
+
+    async def insert(
+        self,
+        table: str,
+        user: AuthenticatedUser,
+        payload: dict[str, Any],
+    ) -> dict[str, Any]:
+        now = _now_iso()
+        record = dict(payload)
+        record.setdefault("id", str(uuid4()))
+        record.setdefault("user_id", str(user.id))
+        record.setdefault("created_at", now)
+        if table not in ("messages", "activity_logs"):
+            record.setdefault("updated_at", now)
+        self.tables[table].append(record)
+        return dict(record)
+
+    async def update(
+        self,
+        table: str,
+        user: AuthenticatedUser,
+        *,
+        filters: dict[str, str],
+        payload: dict[str, Any],
+    ) -> list[dict[str, Any]]:
+        updated_rows: list[dict[str, Any]] = []
+        now = _now_iso()
+        for row in self.tables[table]:
+            if not _matches_filters(row, filters, None):
+                continue
+            row.update(payload)
+            row["updated_at"] = now
+            updated_rows.append(dict(row))
+        return updated_rows
+
+    async def delete(
+        self,
+        table: str,
+        user: AuthenticatedUser,
+        *,
+        filters: dict[str, str],
+    ) -> list[dict[str, Any]]:
+        kept: list[dict[str, Any]] = []
+        deleted: list[dict[str, Any]] = []
+        for row in self.tables[table]:
+            if _matches_filters(row, filters, None):
+                deleted.append(dict(row))
+            else:
+                kept.append(row)
+        self.tables[table] = kept
+        return deleted
+
+    async def upload_storage_object(
+        self,
+        bucket: str,
+        path: str,
+        content: bytes,
+        content_type: str,
+        user: AuthenticatedUser,
+    ) -> str:
+        return await self._base.upload_storage_object(
+            bucket, path, content, content_type, user
+        )
+
+    async def delete_storage_object(
+        self,
+        bucket: str,
+        path: str,
+        user: AuthenticatedUser,
+    ) -> None:
+        await self._base.delete_storage_object(bucket, path, user)
+
+
 class FakeAIGateway:
     """Mock OpenRouter AI Gateway untuk mode normal, belum aktif, atau gagal."""
 
@@ -191,6 +296,7 @@ def build_test_client(
     db: InMemorySupabaseClient | None = None,
     ai_gateway: FakeAIGateway | None = None,
     settings: Settings | None = None,
+    optional_signed_in: bool = True,
 ) -> tuple[TestClient, InMemorySupabaseClient, FakeAIGateway]:
     active_db = db or InMemorySupabaseClient()
     active_ai = ai_gateway or FakeAIGateway()
@@ -213,7 +319,12 @@ def build_test_client(
 
     app.dependency_overrides[get_settings] = lambda: active_settings
     app.dependency_overrides[get_current_user] = lambda: user
+    app.dependency_overrides[get_optional_user] = (
+        (lambda: user) if optional_signed_in else (lambda: None)
+    )
+    service_db = InMemoryServiceSupabaseClient(active_db)
     app.dependency_overrides[get_db_client] = lambda: active_db
+    app.dependency_overrides[get_service_db_client] = lambda: service_db
     app.dependency_overrides[get_ai_gateway] = lambda: active_ai
 
     return TestClient(app), active_db, active_ai

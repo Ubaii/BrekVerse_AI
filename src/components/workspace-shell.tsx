@@ -1,17 +1,26 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
 import Sidebar from "./sidebar";
 import Workspace from "./workspace";
 import AuthDialog from "@/features/auth/components/auth-dialog";
-import RobotScene from "./chat/robot-scene";
+import VoiceChatDialog from "./chat/voice-chat-dialog";
+import VoiceIndicator from "./chat/voice-indicator";
+import { useVoiceSession } from "./chat/use-voice-session";
 import type {
   RobotEmotion,
   RobotIntent,
   RobotTapTarget,
   ScreenPoint,
 } from "./chat/robot-scene";
+
+// Three.js + RobotScene dimuat terpisah agar bundle awal tetap ringan.
+const RobotScene = dynamic(() => import("./chat/robot-scene"), {
+  ssr: false,
+  loading: () => null,
+});
 import {
   COMPOSER_LINE,
   CONTROL_HINTS,
@@ -81,6 +90,7 @@ export default function Page() {
   const [robotSpeaking, setRobotSpeaking] = useState(false);
   const [robotIntent, setRobotIntent] = useState<RobotIntent>("roam");
   const [robotTarget, setRobotTarget] = useState<ScreenPoint | null>(null);
+  const [robotReady, setRobotReady] = useState(false);
   const preferences = useAppPreferences();
   const t = useTranslate();
   const user = useUser();
@@ -92,6 +102,25 @@ export default function Page() {
   const speechTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const introTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const robotSpeechRef = useRef<HTMLParagraphElement>(null);
+
+  // WebGL (Three.js) baru dimuat setelah interaksi pertama pengguna agar muatan awal tetap ringan.
+  useEffect(() => {
+    if (!preferences.robotEnabled || robotReady) return;
+    const activate = () => setRobotReady(true);
+    const events: Array<keyof WindowEventMap> = [
+      "pointerdown",
+      "pointermove",
+      "keydown",
+      "wheel",
+      "touchstart",
+    ];
+    for (const name of events) {
+      window.addEventListener(name, activate, { once: true, passive: true });
+    }
+    return () => {
+      for (const name of events) window.removeEventListener(name, activate);
+    };
+  }, [preferences.robotEnabled, robotReady]);
 
   useEffect(() => {
     if (!navOpen) return;
@@ -147,7 +176,7 @@ export default function Page() {
 
   // Perkenalan Brexa saat halaman dibuka atau di-refresh.
   useEffect(() => {
-    if (isCompact) return;
+    if (isCompact || !robotReady) return;
     const stored = getPreferences();
     if (!stored.robotEnabled || !stored.introEnabled) return;
 
@@ -176,7 +205,7 @@ export default function Page() {
     return () => {
       clearIntro();
     };
-  }, [announce, clearIntro, t, isCompact]);
+  }, [announce, clearIntro, t, isCompact, robotReady]);
 
   useEffect(
     () => () => {
@@ -211,6 +240,17 @@ export default function Page() {
     setRobotIntent("explain");
     announce(t(DETAIL_LINES[id] ?? "Halaman ini belum dibuat."), "happy", finishExplanation);
   };
+
+  const openSidebarFromVoice = () => {
+    window.setTimeout(() => setNavOpen(true), 0);
+  };
+
+  const voiceSession = useVoiceSession({
+    activeView: active,
+    userId: user?.id ?? null,
+    onNavigate: navigate,
+    onOpenSidebar: openSidebarFromVoice,
+  });
 
   const newChat = () => {
     clearIntro();
@@ -289,6 +329,7 @@ export default function Page() {
         onNavigate={navigate}
         onPreview={previewNavigation}
         onNewChat={newChat}
+        onOpenVoiceChat={() => voiceSession.setOpen(true)}
         onCloseMobile={() => setNavOpen(false)}
         onAuth={openAuth}
         user={user ? { name: accountName, email: user.email ?? "" } : null}
@@ -306,7 +347,8 @@ export default function Page() {
         key={chatKey}
         active={active}
         greetingName={greetingName}
-        onPromptLimitReached={() => router.push("/auth/sign-in")}
+        onPromptLimitReached={openAuth}
+        onSuggestSignIn={openAuth}
         onNavigate={navigate}
         onOpenNav={() => setNavOpen(true)}
         onHint={showControlHint}
@@ -317,9 +359,12 @@ export default function Page() {
       />
 
       <AuthDialog open={authOpen} onOpenChange={setAuthOpen} />
+      <VoiceChatDialog session={voiceSession} />
+      <VoiceIndicator session={voiceSession} />
 
       {preferences.robotEnabled ? (
         <div className="pointer-events-none fixed inset-0 z-30">
+          {robotReady ? (
           <RobotScene
             emotion={robotEmotion}
             speaking={robotSpeaking}
@@ -331,7 +376,8 @@ export default function Page() {
             onDrag={onRobotDrag}
             speechRef={robotSpeechRef}
           />
-          {robotMessage ? (
+          ) : null}
+          {robotReady && robotMessage ? (
             <p
               ref={robotSpeechRef}
               key={robotMessage}

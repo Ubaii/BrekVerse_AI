@@ -207,6 +207,44 @@ html[data-underline-links="true"] a {
   }
 }
 
+@keyframes app-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.app-rise {
+  animation: app-rise 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes app-live-dot {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+}
+
+.app-live-dot {
+  animation: app-live-dot 2.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-rise,
+  .app-live-dot {
+    animation: none;
+  }
+}
+
 /* Toggle "Kurangi animasi" dari Pengaturan */
 .reduce-motion *,
 .reduce-motion *::before,

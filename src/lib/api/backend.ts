@@ -1,8 +1,8 @@
 import { getSupabase } from "@/lib/supabase/client";
 
-const API_BASE_URL = (
-  process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000"
-).replace(/\/+$/, "");
+// Semua panggilan browser lewat proxy same-origin Next.js agar tidak bergantung
+// pada localhost atau CORS. Proxy meneruskan ke BACKEND_URL di server.
+const API_BASE_URL = "/api/backend";
 
 export class ApiError extends Error {
   status: number;
@@ -26,6 +26,13 @@ export type HealthStatus = {
   ai_model: string;
   langgraph_ready: boolean;
   integrations_connected: number;
+};
+
+export type AIGatewayProbe = {
+  connected: boolean;
+  provider: "openrouter" | "ninerouter" | null;
+  model: string;
+  message: string;
 };
 
 export type AIProvider = "openrouter" | "ninerouter";
@@ -270,12 +277,18 @@ async function parseErrorResponse(response: Response): Promise<ApiError> {
 async function apiRequest<T>(
   path: string,
   options: {
-    method?: "GET" | "POST" | "PATCH" | "DELETE";
+    method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
     body?: unknown;
     requireAuth?: boolean;
+    optionalAuth?: boolean;
   } = {},
 ): Promise<T> {
-  const { method = "GET", body, requireAuth = true } = options;
+  const {
+    method = "GET",
+    body,
+    requireAuth = true,
+    optionalAuth = false,
+  } = options;
   const headers: Record<string, string> = {};
 
   if (requireAuth) {
@@ -284,6 +297,9 @@ async function apiRequest<T>(
       throw new ApiError(401, "Masuk terlebih dahulu untuk mengakses data akun.");
     }
     headers.Authorization = `Bearer ${token}`;
+  } else if (optionalAuth) {
+    const token = await getAccessToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
   }
 
   if (body !== undefined) {
@@ -318,6 +334,13 @@ async function apiRequest<T>(
 
 export function fetchBackendHealth(): Promise<HealthStatus> {
   return apiRequest<HealthStatus>("/health", { requireAuth: false });
+}
+
+export function probeAIGateway(): Promise<AIGatewayProbe> {
+  return apiRequest<AIGatewayProbe>("/health/ai-gateway", {
+    method: "POST",
+    requireAuth: false,
+  });
 }
 
 export function fetchDashboardSummary(): Promise<DashboardSummary> {
@@ -522,4 +545,131 @@ export function decideApproval(
     method: "POST",
     body: { decision },
   });
+}
+
+export type NotificationKind =
+  | "task_due"
+  | "task_overdue"
+  | "event_reminder"
+  | "system";
+
+export type NotificationItem = {
+  id: string;
+  user_id: string;
+  kind: NotificationKind;
+  title: string;
+  body: string;
+  entity_type: "task" | "calendar_event" | null;
+  entity_id: string | null;
+  due_at: string | null;
+  read_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type NotificationPreferences = {
+  user_id: string;
+  browser_enabled: boolean;
+  in_app_enabled: boolean;
+  reminder_minutes: number;
+  updated_at: string | null;
+};
+
+export type NotificationPreferencesPayload = {
+  browser_enabled: boolean;
+  in_app_enabled: boolean;
+  reminder_minutes: number;
+};
+
+export type NotificationSyncResponse = {
+  notifications: NotificationItem[];
+  unread_count: number;
+  checked_at: string;
+};
+
+export type IntegrationStatusItem = {
+  id: string;
+  name: string;
+  available: boolean;
+  connected: boolean;
+  detail: string;
+};
+
+export function listNotifications(
+  unreadOnly = false,
+  limit = 50,
+): Promise<NotificationItem[]> {
+  const params = new URLSearchParams();
+  if (unreadOnly) params.set("unread_only", "true");
+  params.set("limit", String(limit));
+  return apiRequest<NotificationItem[]>(
+    `/api/v1/notifications?${params.toString()}`,
+  );
+}
+
+export function syncNotifications(): Promise<NotificationSyncResponse> {
+  return apiRequest<NotificationSyncResponse>("/api/v1/notifications/sync", {
+    method: "POST",
+  });
+}
+
+export function markNotificationRead(
+  notificationId: string,
+): Promise<NotificationItem> {
+  return apiRequest<NotificationItem>(
+    `/api/v1/notifications/${notificationId}/read`,
+    { method: "PATCH" },
+  );
+}
+
+export function markAllNotificationsRead(): Promise<{ updated: number }> {
+  return apiRequest<{ updated: number }>("/api/v1/notifications/read-all", {
+    method: "POST",
+  });
+}
+
+export function deleteNotification(notificationId: string): Promise<void> {
+  return apiRequest<void>(`/api/v1/notifications/${notificationId}`, {
+    method: "DELETE",
+  });
+}
+
+export function getNotificationPreferences(): Promise<NotificationPreferences> {
+  return apiRequest<NotificationPreferences>(
+    "/api/v1/notifications/preferences",
+  );
+}
+
+export function saveNotificationPreferences(
+  payload: NotificationPreferencesPayload,
+): Promise<NotificationPreferences> {
+  return apiRequest<NotificationPreferences>(
+    "/api/v1/notifications/preferences",
+    { method: "PUT", body: payload },
+  );
+}
+
+export function fetchIntegrationsStatus(): Promise<{
+  items: IntegrationStatusItem[];
+}> {
+  return apiRequest<{ items: IntegrationStatusItem[] }>(
+    "/api/v1/integrations/status",
+    { requireAuth: false, optionalAuth: true },
+  );
+}
+
+export function connectIntegration(
+  provider: string,
+): Promise<{ authorize_url: string }> {
+  return apiRequest<{ authorize_url: string }>(
+    `/api/v1/integrations/${encodeURIComponent(provider)}/connect`,
+    { method: "POST" },
+  );
+}
+
+export function disconnectIntegration(provider: string): Promise<void> {
+  return apiRequest<void>(
+    `/api/v1/integrations/${encodeURIComponent(provider)}`,
+    { method: "DELETE" },
+  );
 }
