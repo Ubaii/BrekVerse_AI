@@ -43,7 +43,6 @@ export default function VoiceChatDialog({ session }: VoiceChatDialogProps) {
     messages,
     error,
     voices,
-    hasIndonesian,
     selectedVoiceURI,
     setSelectedVoiceURI,
     toggleSession,
@@ -75,9 +74,10 @@ export default function VoiceChatDialog({ session }: VoiceChatDialogProps) {
   const indonesianVoices = sortedVoices.filter((voice) =>
     isIndonesianVoice(voice),
   );
-  const otherVoices = sortedVoices.filter(
-    (voice) => !isIndonesianVoice(voice),
-  );
+  const otherVoices =
+    language === "en"
+      ? sortedVoices.filter((voice) => !isIndonesianVoice(voice))
+      : [];
   const busy = mode === "thinking" || mode === "speaking";
   const statusText =
     mode === "listening"
@@ -220,44 +220,43 @@ export default function VoiceChatDialog({ session }: VoiceChatDialogProps) {
                 aria-label={t("Pilih suara Brexa")}
                 className="max-w-[150px] min-w-0 cursor-pointer bg-transparent text-[10px] text-slate-300 outline-none"
               >
-                {voices.length === 0 ? (
-                  <option value="">{t("Suara bawaan browser")}</option>
-                ) : (
-                  <>
-                    {indonesianVoices.length > 0 ? (
-                      <optgroup
-                        label={t("Bahasa Indonesia")}
+                <option value="" className="bg-[#0b131b] text-slate-200">
+                  {language === "id"
+                    ? t("Bahasa Indonesia — Ardi Neural")
+                    : t("English — Guy Neural (aksen Amerika)")}
+                </option>
+                {indonesianVoices.length > 0 ? (
+                  <optgroup
+                    label={t("Bahasa Indonesia")}
+                    className="bg-[#0b131b] text-slate-200"
+                  >
+                    {indonesianVoices.map((voice) => (
+                      <option
+                        key={voice.voiceURI}
+                        value={voice.voiceURI}
                         className="bg-[#0b131b] text-slate-200"
                       >
-                        {indonesianVoices.map((voice) => (
-                          <option
-                            key={voice.voiceURI}
-                            value={voice.voiceURI}
-                            className="bg-[#0b131b] text-slate-200"
-                          >
-                            {voice.name} ({voice.lang})
-                          </option>
-                        ))}
-                      </optgroup>
-                    ) : null}
-                    {otherVoices.length > 0 ? (
-                      <optgroup
-                        label={t("Bahasa lain")}
+                        {voice.name} ({voice.lang})
+                      </option>
+                    ))}
+                  </optgroup>
+                ) : null}
+                {otherVoices.length > 0 ? (
+                  <optgroup
+                    label={t("Bahasa lain")}
+                    className="bg-[#0b131b] text-slate-200"
+                  >
+                    {otherVoices.map((voice) => (
+                      <option
+                        key={voice.voiceURI}
+                        value={voice.voiceURI}
                         className="bg-[#0b131b] text-slate-200"
                       >
-                        {otherVoices.map((voice) => (
-                          <option
-                            key={voice.voiceURI}
-                            value={voice.voiceURI}
-                            className="bg-[#0b131b] text-slate-200"
-                          >
-                            {voice.name} ({voice.lang})
-                          </option>
-                        ))}
-                      </optgroup>
-                    ) : null}
-                  </>
-                )}
+                        {voice.name} ({voice.lang})
+                      </option>
+                    ))}
+                  </optgroup>
+                ) : null}
               </select>
               <span className="hidden shrink-0 whitespace-nowrap md:inline">
                 {selectedVoice
@@ -268,7 +267,9 @@ export default function VoiceChatDialog({ session }: VoiceChatDialogProps) {
                     : isMaleVoice
                       ? t("suara pria")
                       : t("suara pilihan browser")
-                  : t("suara pilihan browser")}
+                  : language === "id"
+                    ? t("Bahasa Indonesia — Ardi Neural")
+                    : t("English — Guy Neural (aksen Amerika)")}
               </span>
             </label>
 
@@ -295,19 +296,9 @@ export default function VoiceChatDialog({ session }: VoiceChatDialogProps) {
               </button>
             )}
           </div>
-          {voices.length > 0 && !hasIndonesian ? (
-            <p
-              className="mx-auto mt-2 max-w-[440px] rounded-xl border border-amber-200/15 bg-amber-200/[0.06] px-3 py-2 text-center text-[10px] leading-relaxed text-amber-100/90"
-              role="status"
-            >
-              {t(
-                "Belum ada suara Bahasa Indonesia di browser ini. Brexa tetap membaca teks Indonesia; pasang paket bahasa Indonesia atau gunakan Microsoft Edge agar suara Indonesia tersedia.",
-              )}
-            </p>
-          ) : null}
           <p className="mx-auto mt-2 max-w-[440px] text-center text-[10px] leading-relaxed text-slate-500">
             {t(
-              "Menutup jendela ini tidak mengakhiri sesi suara—Brexa tetap mendengarkan dan berbicara. Hentikan lewat tombol “Akhiri sesi”. Browser memilih suara Indonesia (pria bila tersedia).",
+              "Menutup jendela ini tidak mengakhiri sesi suara—Brexa tetap mendengarkan dan berbicara. Hentikan lewat tombol “Akhiri sesi”. Suara natural memerlukan konfigurasi Azure Speech.",
             )}
           </p>
         </div>

@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { Check, FileText, ShieldCheck, X } from "lucide-react";
+import { Check, FileText, Plus, ShieldCheck, X } from "lucide-react";
 import { FiAlignLeft } from "react-icons/fi";
 import {
   useEffect,
@@ -23,6 +23,8 @@ import SettingsPanel from "./settings-panel";
 import NotificationCenter from "./notification-center";
 import { AiActions } from "./ui/ai-actions";
 import { VercelV0Chat } from "./ui/v0-ai-chat";
+import MorphOrb, { MorphThinkingLabel } from "./ui/ai-thinking-orb-and-input";
+import BrexaLogo from "./brexa-logo";
 import { DETAIL_LINES } from "../lib/robot-copy";
 import {
   getPreferences,
@@ -142,62 +144,117 @@ const getServerHour = () => null;
 const workspaceStyles = {
   workspace: "flex h-dvh min-w-0 flex-1 flex-col bg-[var(--app-bg)]",
   header:
-    "flex h-[52px] flex-none items-center gap-[10px] border-b border-[var(--app-line)] px-4",
+    "flex h-14 flex-none items-center gap-3 border-b border-[var(--app-line)] px-4 max-[640px]:gap-2 max-[640px]:px-3",
   menuBtn:
-    "hidden size-8 cursor-pointer place-items-center rounded-lg border-0 bg-transparent p-0 text-[var(--app-text-soft)] hover:bg-[var(--app-hover)] hover:text-[var(--app-text-strong)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-ring)] max-[900px]:grid",
-  headerTitle: "text-[13.5px] font-medium text-[var(--app-text)]",
+    "hidden size-10 cursor-pointer place-items-center rounded-[10px] border-0 bg-transparent p-0 text-[var(--app-text-soft)] hover:bg-[var(--app-hover)] hover:text-[var(--app-text-strong)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-ring)] max-[900px]:grid",
+  headerTitle: "text-[13.5px] font-semibold text-[var(--app-text)]",
+  headerStatus:
+    "hidden items-center gap-2 whitespace-nowrap text-[12px] text-[var(--app-muted)] min-[760px]:inline-flex",
+  headerDot: "size-1.5 shrink-0 rounded-full bg-[var(--app-line-strong)]",
+  headerDotActive: "bg-[var(--app-accent)]",
+  historySelect:
+    "h-9 max-w-[200px] rounded-[10px] border border-[var(--app-line)] bg-transparent px-2.5 text-[12px] text-[var(--app-text-soft)] transition-colors hover:border-[var(--app-line-strong)] focus-visible:border-[var(--app-ring)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-ring)] disabled:cursor-not-allowed disabled:opacity-60 max-[640px]:max-w-[132px]",
   headerSpacer: "flex-1",
   chat: "flex min-h-0 flex-1 flex-col",
   scroll:
-    "flex min-h-0 flex-1 flex-col overflow-y-auto px-5 py-6 max-[900px]:px-[14px] max-[900px]:py-5",
+    "flex min-h-0 flex-1 flex-col overflow-y-auto px-5 py-8 max-[900px]:px-4 max-[900px]:py-6",
   empty:
-    "m-auto flex w-full max-w-[var(--chat-max-width)] flex-col items-center px-4 text-center",
+    "m-auto flex w-full max-w-[var(--chat-max-width)] flex-col items-start px-1 py-6 text-left",
+  emptyAgent: "mb-7 flex items-center gap-3",
+  agentMark:
+    "grid size-10 shrink-0 place-items-center rounded-full border border-[var(--app-line-strong)] bg-[var(--app-surface)]",
+  agentMeta: "flex min-w-0 flex-col gap-0.5",
+  agentName: "m-0 text-[12.5px] font-semibold leading-[1.3] text-[var(--app-text)]",
+  agentStatus:
+    "m-0 flex items-center gap-1.5 text-[11.5px] leading-[1.4] text-[var(--app-muted)]",
+  agentDot: "size-1.5 shrink-0 rounded-full bg-[var(--app-line-strong)]",
   emptyTitle:
-    "mb-3 text-[30px] leading-[1.2] font-semibold tracking-[-0.03em] text-[var(--app-text-strong)] max-[640px]:text-[25px]",
+    "m-0 font-serif text-[clamp(2rem,4.2vw,3.25rem)] leading-[1.08] font-normal tracking-[-0.025em] text-[var(--app-text-strong)]",
   emptyText:
-    "m-0 max-w-[52ch] text-[13.5px] leading-[1.65] text-[var(--app-muted)]",
+    "mt-4 mb-0 max-w-[54ch] text-[14px] leading-[1.7] text-[var(--app-muted)]",
+  quickStart: "mt-8 w-full max-w-[580px]",
+  quickLabel: "mt-0 mb-2 text-[12px] font-medium text-[var(--app-muted)]",
+  quickList: "m-0 list-none border-t border-[var(--app-line)] p-0",
+  quickItem: "border-b border-[var(--app-line)]",
+  quickButton:
+    "group flex min-h-12 w-full cursor-pointer items-center justify-between gap-4 border-0 bg-transparent px-0.5 py-3 text-left text-[13.5px] leading-[1.5] text-[var(--app-text-soft)] transition-colors hover:text-[var(--app-text-strong)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-ring)]",
+  quickIcon:
+    "shrink-0 text-[var(--app-muted)] transition-colors group-hover:text-[var(--app-accent)]",
   thread:
-    "mx-auto flex w-full max-w-[var(--chat-max-width)] flex-col gap-6 pb-5",
-  row: "flex justify-end",
+    "relative mx-auto flex w-full max-w-[var(--chat-max-width)] flex-col gap-7 pb-6 before:absolute before:top-3 before:bottom-6 before:left-[15px] before:w-px before:bg-[var(--app-line)] max-[700px]:before:hidden",
+  row: "flex justify-end pl-11 max-[700px]:pl-0",
+  assistantRow:
+    "relative grid grid-cols-[32px_minmax(0,1fr)] items-start gap-4 max-[700px]:grid-cols-1 max-[700px]:gap-2",
+  assistantMark:
+    "relative z-[1] grid size-8 place-items-center rounded-full border border-[var(--app-line-strong)] bg-[var(--app-bg)] max-[700px]:hidden",
+  assistantMarkInline:
+    "hidden items-center gap-2 text-[12px] font-semibold text-[var(--app-text-soft)] max-[700px]:flex",
+  assistantMarkInlineIcon:
+    "grid size-6 place-items-center rounded-full border border-[var(--app-line-strong)] bg-[var(--app-surface)]",
+  assistantContent: "min-w-0",
   bubble:
-    "max-w-[80%] wrap-anywhere rounded-[24px] bg-[var(--app-hover)] px-5 py-3 text-[length:var(--chat-font-size)] leading-[1.6] text-[var(--app-text)] whitespace-pre-wrap max-[640px]:max-w-[88%]",
+    "max-w-[82%] wrap-anywhere rounded-[14px] border border-[var(--app-line)] bg-[var(--app-surface)] px-4 py-3 text-[length:var(--chat-font-size)] leading-[1.65] text-[var(--app-text)] whitespace-pre-wrap max-[700px]:max-w-[92%]",
   assistantBubble:
-    "max-w-full wrap-anywhere py-1 text-[length:var(--chat-font-size)] leading-[1.7] text-[var(--app-text)] whitespace-pre-wrap",
+    "min-w-0 max-w-full wrap-anywhere py-0.5 font-serif text-[length:var(--chat-font-size)] leading-[1.75] text-[var(--app-text)] whitespace-pre-wrap",
   bubbleTime:
-    "mt-[3px] block text-right text-[10.5px] leading-[1.4] text-[var(--app-muted)]",
-  systemNote: "m-0 text-[12.5px] leading-[1.6] text-[var(--app-muted)]",
+    "mt-1.5 block font-sans text-[11px] leading-[1.4] text-[var(--app-muted)]",
+  systemNote:
+    "m-0 flex min-h-8 items-center gap-2.5 py-0.5 font-serif text-[15px] leading-[1.6] text-[var(--app-muted)] max-[700px]:min-h-0",
+  thinkingDot:
+    "size-2 shrink-0 rounded-full bg-[var(--app-accent)] animate-pulse motion-reduce:animate-none",
+  loadingPanel:
+    "m-auto flex w-full max-w-[var(--chat-max-width)] items-center gap-3 px-1 py-6",
+  loadingTitle: "m-0 text-[13.5px] font-medium text-[var(--app-text)]",
+  loadingText: "m-0 mt-1 text-[12.5px] leading-[1.5] text-[var(--app-muted)]",
+  trace:
+    "mt-3 rounded-[12px] border border-[var(--app-line)] bg-[var(--app-surface)] px-3.5 py-2.5 font-sans text-[12px] leading-[1.55] text-[var(--app-muted)]",
+  traceSummary:
+    "cursor-pointer select-none rounded-[4px] font-medium text-[var(--app-text-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-ring)]",
+  traceList: "m-0 mt-3 flex list-none flex-col gap-2 p-0",
+  traceItem: "flex items-start gap-2.5",
+  traceDot: "mt-1.5 size-1.5 shrink-0 rounded-full bg-[var(--app-accent)]",
+  traceDotMuted: "bg-[var(--app-line-strong)]",
+  traceDotFailed: "bg-[var(--destructive)]",
+  traceStage: "font-medium capitalize text-[var(--app-text-soft)]",
   composerWrap:
-    "flex-none px-5 pt-3 pb-[max(20px,env(safe-area-inset-bottom))] max-[900px]:px-3 max-[900px]:pb-[max(14px,env(safe-area-inset-bottom))]",
+    "flex-none border-t border-[var(--app-line)] bg-[var(--app-bg)] px-5 pt-3 pb-[max(18px,env(safe-area-inset-bottom))] max-[900px]:px-4 max-[900px]:pb-[max(14px,env(safe-area-inset-bottom))]",
+  composerMeta:
+    "mx-auto mt-2.5 flex w-full max-w-[var(--chat-max-width)] flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-[11.5px] leading-[1.5] text-[var(--app-muted)]",
+  quotaWrap: "flex min-w-0 flex-1 items-center gap-2.5",
+  quotaMeter:
+    "h-1 w-24 shrink-0 overflow-hidden rounded-full bg-[var(--app-line)]",
+  quotaMeterFill:
+    "block h-full rounded-full bg-[var(--app-accent)] transition-[width] duration-300 motion-reduce:transition-none",
+  metaHint: "m-0 shrink-0",
   notice:
-    "mx-auto mt-2 w-full max-w-[var(--chat-max-width)] text-center text-xs leading-[1.5] text-[var(--app-muted)]",
-  composerHint:
-    "mx-auto mt-[7px] w-full max-w-[var(--chat-max-width)] text-center text-[11.5px] leading-[1.5] text-[var(--app-muted)]",
+    "mx-auto mt-2 w-full max-w-[var(--chat-max-width)] rounded-[10px] border border-[var(--app-line)] bg-[var(--app-surface)] px-3 py-2 text-[12px] leading-[1.55] text-[var(--app-text-soft)]",
+  noticeError: "text-[var(--app-text-strong)]",
   placeholder: "m-auto max-w-[560px] px-5 py-6 text-left",
   placeholderStatus:
-    "mb-3 inline-flex items-center rounded-full border border-[var(--app-line)] bg-[var(--app-hover)] px-[9px] py-[3px] text-[11px] tracking-[0.04em] text-[var(--app-muted)] uppercase",
+    "mb-3 inline-flex items-center rounded-[10px] border border-[var(--app-line)] bg-[var(--app-surface)] px-2.5 py-1 text-[11.5px] text-[var(--app-muted)]",
   placeholderFoot:
     "mt-4 border-t border-[var(--app-line)] pt-[14px] text-[12.5px] leading-[1.65] text-[var(--app-muted)]",
   pendingAttachments:
-    "flex max-w-full gap-2 overflow-x-auto pb-1 [scrollbar-width:thin]",
+    "mx-auto mb-2 flex w-full max-w-[var(--chat-max-width)] gap-2 overflow-x-auto pb-1 [scrollbar-width:thin]",
   pendingAttachment:
-    "flex w-[min(220px,70vw)] min-w-0 shrink-0 items-center gap-2 rounded-xl border border-[var(--app-line)] bg-[var(--app-hover)] p-2",
-  attachmentThumbnail:
-    "size-11 shrink-0 rounded-lg object-cover",
+    "flex w-[min(240px,76vw)] min-w-0 shrink-0 items-center gap-2 rounded-[12px] border border-[var(--app-line)] bg-[var(--app-surface)] p-2",
+  attachmentThumbnail: "size-11 shrink-0 rounded-[8px] object-cover",
   attachmentFileIcon:
-    "grid size-11 shrink-0 place-items-center rounded-lg bg-[var(--app-active)] text-[var(--app-text-soft)]",
+    "grid size-11 shrink-0 place-items-center rounded-[8px] bg-[var(--app-hover)] text-[var(--app-text-soft)]",
   attachmentText: "min-w-0 flex-1",
   attachmentName: "block truncate text-[12px] font-medium text-[var(--app-text)]",
   attachmentSize: "mt-0.5 block text-[11px] text-[var(--app-muted)]",
   removeAttachment:
-    "grid size-8 shrink-0 place-items-center rounded-lg border-0 bg-transparent text-[var(--app-muted)] hover:bg-[var(--app-active)] hover:text-[var(--app-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-ring)]",
+    "grid size-10 shrink-0 cursor-pointer place-items-center rounded-[8px] border-0 bg-transparent text-[var(--app-muted)] hover:bg-[var(--app-hover)] hover:text-[var(--app-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-ring)]",
   messageAttachments:
     "mb-2 grid max-w-full grid-cols-1 gap-1.5 min-[420px]:grid-cols-2",
   messageImageLink:
-    "block min-w-0 overflow-hidden rounded-xl border border-[var(--app-line)]",
+    "block min-w-0 overflow-hidden rounded-[12px] border border-[var(--app-line)]",
   messageImage: "max-h-56 w-full object-cover",
   messageFile:
-    "flex min-w-0 items-center gap-2 rounded-xl border border-[var(--app-line)] bg-[var(--app-surface)] p-2 text-[var(--app-text)]",
-  fileNote: "m-0 px-1 text-[11px] leading-[1.45] text-[var(--app-muted)]",
+    "flex min-w-0 items-center gap-2 rounded-[12px] border border-[var(--app-line)] bg-[var(--app-surface)] p-2 text-[var(--app-text)]",
+  fileNote:
+    "mx-auto mt-2 mb-0 w-full max-w-[var(--chat-max-width)] text-[11.5px] leading-[1.5] text-[var(--app-muted)]",
 };
 
 const SECTION_TITLES: Record<string, string> = {
@@ -221,6 +278,24 @@ const CHAT_WIDTHS: Record<ChatWidth, string> = {
   comfortable: "680px",
   wide: "860px",
 };
+
+const QUICK_PROMPTS = [
+  {
+    label: "Susun rencana belajar",
+    prompt:
+      "Susun rencana belajar tiga hari untuk ujian minggu depan. Tanyakan dulu mata kuliah dan topiknya.",
+  },
+  {
+    label: "Pecah tugas besar",
+    prompt:
+      "Bantu aku memecah tugas besar menjadi langkah kecil yang realistis. Tanyakan dulu detail tugasnya.",
+  },
+  {
+    label: "Uji pemahamanku",
+    prompt:
+      "Uji pemahamanku dengan lima pertanyaan singkat tentang topik yang sedang kupelajari. Tanyakan dulu topiknya.",
+  },
+] as const;
 
 type WorkspaceProps = {
   active: string;
@@ -381,7 +456,7 @@ export default function Workspace({
   useEffect(() => {
     const el = scrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [messages]);
+  }, [messages, sending]);
 
   useEffect(() => {
     if (active !== "chat" || !preferences.autoFocusComposer) return;
@@ -1019,6 +1094,38 @@ export default function Workspace({
     );
   };
 
+  const pendingApprovalCount = visibleMessages.reduce(
+    (count, message) =>
+      count +
+      (message.approvals?.filter((approval) => approval.status === "pending")
+        .length ?? 0),
+    0,
+  );
+  const agentBusy =
+    sending || loadingConversation || recording || recordingStarting;
+  const agentWaiting = pendingApprovalCount > 0;
+  const agentStatus = recordingStarting
+    ? t("Menyiapkan mikrofon")
+    : recording
+      ? t("Merekam voice note")
+      : loadingConversation
+        ? t("Memuat riwayat")
+        : sending
+          ? t(user ? "Menyusun jawaban" : "Menunggu jawaban")
+          : agentWaiting
+            ? t("Menunggu persetujuanmu")
+            : t("Siap membantu");
+
+  const applyQuickPrompt = (prompt: string) => {
+    setDraft(prompt);
+    requestAnimationFrame(() => {
+      const el = textareaRef.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(prompt.length, prompt.length);
+    });
+  };
+
   const title = t(SECTION_TITLES[active] ?? "BrekVerse AI");
   const greeting =
     localHour === null
@@ -1068,6 +1175,23 @@ export default function Workspace({
           <FiAlignLeft size={18} aria-hidden="true" />
         </button>
         <span className={workspaceStyles.headerTitle}>{title}</span>
+        {active === "chat" ? (
+          <span
+            className={workspaceStyles.headerStatus}
+            role="status"
+            aria-live="polite"
+          >
+            <span
+              className={`${workspaceStyles.headerDot} ${
+                agentBusy || agentWaiting
+                  ? workspaceStyles.headerDotActive
+                  : ""
+              }`}
+              aria-hidden="true"
+            />
+            {agentStatus}
+          </span>
+        ) : null}
         {active === "chat" && user ? (
           <select
             aria-label={t("Riwayat percakapan")}
@@ -1084,7 +1208,7 @@ export default function Workspace({
                 void loadConversation(nextId);
               }
             }}
-            className="h-8 max-w-[190px] rounded-lg border border-[var(--app-line-strong)] bg-[var(--app-bg)] px-2 text-[11px] text-[var(--app-text-soft)] disabled:opacity-60 max-[640px]:max-w-[120px]"
+            className={workspaceStyles.historySelect}
           >
             <option value="">{t("Chat baru")}</option>
             {visibleConversations.map((conversation) => (
@@ -1104,32 +1228,86 @@ export default function Workspace({
         <div className={workspaceStyles.chat}>
           <div className={workspaceStyles.scroll} ref={scrollRef}>
             {visibleMessages.length === 0 ? (
-              <div className={workspaceStyles.empty}>
-                <h1 className={workspaceStyles.emptyTitle}>{greeting}</h1>
-                <p className={workspaceStyles.emptyText}>
-                  {user
-                    ? t(
-                        "Tanya materi, unggah PDF/teks untuk dirangkum, atau minta Brexa menyiapkan rencana belajarmu.",
-                      )
-                    : t(
-                        "Chat teks memakai mode gateway yang dipilih. Kamu bisa mencoba 10 prompt tanpa login; setelah itu masuk untuk melanjutkan. Lampiran dan voice note tetap lokal.",
-                      )}
-                </p>
-              </div>
+              loadingConversation ? (
+                <div
+                  className={workspaceStyles.loadingPanel}
+                  role="status"
+                  aria-live="polite"
+                >
+                  <span className={workspaceStyles.agentMark} aria-hidden="true">
+                    <BrexaLogo size={24} />
+                  </span>
+                  <div className="min-w-0">
+                    <p className={workspaceStyles.loadingTitle}>
+                      {t("Memuat percakapan")}
+                    </p>
+                    <p className={workspaceStyles.loadingText}>
+                      {t("Mengambil pesan dan persetujuan terakhir.")}
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <div className={workspaceStyles.empty}>
+                  <div className={workspaceStyles.emptyAgent}>
+                    <span
+                      className={workspaceStyles.agentMark}
+                      aria-hidden="true"
+                    >
+                      <BrexaLogo size={24} />
+                    </span>
+                    <div className={workspaceStyles.agentMeta}>
+                      <p className={workspaceStyles.agentName}>Brexa</p>
+                      <p className={workspaceStyles.agentStatus}>
+                        <span
+                          className={`${workspaceStyles.agentDot} ${
+                            agentWaiting ? "bg-[var(--app-accent)]" : ""
+                          }`}
+                          aria-hidden="true"
+                        />
+                        {agentStatus}
+                      </p>
+                    </div>
+                  </div>
+                  <h1 className={workspaceStyles.emptyTitle}>{greeting}</h1>
+                  <p className={workspaceStyles.emptyText}>
+                    {user
+                      ? t(
+                          "Tanya materi, unggah PDF atau catatan, lalu minta Brexa menyusun rencana belajar.",
+                        )
+                      : t(
+                          "Coba 10 prompt gratis lewat gateway. Masuk untuk menyimpan riwayat dan mengunggah dokumen. Lampiran dan voice note tetap lokal selama mode tamu.",
+                        )}
+                  </p>
+                  <div className={workspaceStyles.quickStart}>
+                    <p className={workspaceStyles.quickLabel}>
+                      {t("Mulai cepat")}
+                    </p>
+                    <ul className={workspaceStyles.quickList}>
+                      {QUICK_PROMPTS.map((item) => (
+                        <li key={item.label} className={workspaceStyles.quickItem}>
+                          <button
+                            type="button"
+                            className={workspaceStyles.quickButton}
+                            onClick={() => applyQuickPrompt(t(item.prompt))}
+                          >
+                            <span>{t(item.label)}</span>
+                            <Plus
+                              size={15}
+                              aria-hidden="true"
+                              className={workspaceStyles.quickIcon}
+                            />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              )
             ) : (
               <div className={workspaceStyles.thread}>
-                {visibleMessages.map((message) => (
-                  <div
-                    key={message.id}
-                    className={`${workspaceStyles.row} ${message.from === "assistant" ? "justify-start" : ""}`}
-                  >
-                    <div
-                      className={
-                        message.from === "assistant"
-                          ? workspaceStyles.assistantBubble
-                          : workspaceStyles.bubble
-                      }
-                    >
+                {visibleMessages.map((message) => {
+                  const content = (
+                    <>
                       {message.attachments.length ? (
                         <div className={workspaceStyles.messageAttachments}>
                           {message.attachments.map((attachment) =>
@@ -1183,27 +1361,35 @@ export default function Workspace({
                           preload="metadata"
                           src={message.audioUrl}
                           aria-label={t("Putar voice note")}
-                          className="block max-w-[min(280px,70vw)]"
+                          className="mb-2 block max-w-[min(280px,70vw)]"
                         />
                       ) : null}
                       {message.text}
                       {message.approvals && message.approvals.length > 0 ? (
-                        <div className="mt-3 space-y-2">
+                        <div className="mt-3 space-y-2 font-sans">
                           {message.approvals.map((approval) => (
                             <div
                               key={approval.id}
-                              className="rounded-xl border border-[var(--app-line-strong)] bg-[var(--app-surface)] p-3 text-[12.5px]"
+                              className="rounded-[12px] border border-[var(--app-line-strong)] bg-[var(--app-bg)] p-3.5 text-[12.5px]"
                             >
-                              <div className="flex items-center justify-between gap-2">
+                              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                                 <span className="inline-flex items-center gap-1.5 font-medium text-[var(--app-text)]">
                                   <ShieldCheck
-                                    size={14}
+                                    size={15}
                                     className="text-[var(--app-text-soft)]"
                                     aria-hidden="true"
                                   />
                                   {t("Persetujuan tindakan")}
                                 </span>
-                                <span className="rounded-full border border-[var(--app-line)] px-2 py-0.5 text-[10.5px] text-[var(--app-muted)]">
+                                <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--app-muted)]">
+                                  <span
+                                    className={`size-1.5 rounded-full ${
+                                      approval.status === "pending"
+                                        ? "bg-[var(--app-accent)]"
+                                        : "bg-[var(--app-line-strong)]"
+                                    }`}
+                                    aria-hidden="true"
+                                  />
                                   {approval.status === "pending"
                                     ? t("Menunggu")
                                     : approval.status === "executed"
@@ -1213,11 +1399,11 @@ export default function Workspace({
                                         : approval.status}
                                 </span>
                               </div>
-                              <p className="mb-0 mt-1.5 text-[12px] text-[var(--app-text-soft)]">
+                              <p className="mb-0 mt-2 text-[12.5px] leading-[1.55] text-[var(--app-text-soft)]">
                                 {approval.summary}
                               </p>
                               {approval.status === "pending" ? (
-                                <div className="mt-2.5 flex gap-2">
+                                <div className="mt-3 flex flex-wrap gap-2">
                                   <button
                                     type="button"
                                     disabled={decidingApprovalId === approval.id}
@@ -1227,9 +1413,9 @@ export default function Workspace({
                                         "approve",
                                       )
                                     }
-                                    className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-[var(--app-contrast)] px-3 text-[11.5px] font-medium text-[var(--app-contrast-text)] transition-opacity hover:opacity-90 disabled:opacity-60"
+                                    className="inline-flex h-10 min-w-[78px] cursor-pointer items-center justify-center gap-1.5 rounded-[9px] border-0 bg-[var(--app-accent)] px-3.5 text-[12px] font-semibold text-[var(--app-accent-text)] transition-colors hover:enabled:bg-[var(--app-accent-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-ring)] disabled:cursor-not-allowed disabled:opacity-60 max-[640px]:h-11"
                                   >
-                                    <Check size={13} aria-hidden="true" />
+                                    <Check size={14} aria-hidden="true" />
                                     {t("Setujui")}
                                   </button>
                                   <button
@@ -1241,9 +1427,9 @@ export default function Workspace({
                                         "reject",
                                       )
                                     }
-                                    className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--app-line-strong)] bg-transparent px-3 text-[11.5px] text-[var(--app-text-soft)] transition-colors hover:bg-[var(--app-hover)] disabled:opacity-60"
+                                    className="inline-flex h-10 min-w-[78px] cursor-pointer items-center justify-center gap-1.5 rounded-[9px] border border-[var(--app-line-strong)] bg-transparent px-3.5 text-[12px] font-medium text-[var(--app-text-soft)] transition-colors hover:enabled:bg-[var(--app-hover)] hover:enabled:text-[var(--app-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-ring)] disabled:cursor-not-allowed disabled:opacity-60 max-[640px]:h-11"
                                   >
-                                    <X size={13} aria-hidden="true" />
+                                    <X size={14} aria-hidden="true" />
                                     {t("Tolak")}
                                   </button>
                                 </div>
@@ -1253,17 +1439,32 @@ export default function Workspace({
                         </div>
                       ) : null}
                       {message.trace && message.trace.length > 0 ? (
-                        <details className="mt-2.5 rounded-lg border border-[var(--app-line)] bg-[var(--app-surface)] px-3 py-2 text-[11.5px] text-[var(--app-muted)]">
-                          <summary className="cursor-pointer select-none font-medium text-[var(--app-text-soft)]">
+                        <details className={workspaceStyles.trace}>
+                          <summary className={workspaceStyles.traceSummary}>
                             {t("Alur agent")} ({message.trace.length})
                           </summary>
-                          <ol className="m-0 mt-2 list-decimal space-y-1 pl-4">
-                            {message.trace.map((step) => (
-                              <li key={step.stage}>
-                                <span className="font-medium capitalize text-[var(--app-text-soft)]">
-                                  {step.stage}
-                                </span>{" "}
-                                — {step.detail}
+                          <ol className={workspaceStyles.traceList}>
+                            {message.trace.map((step, index) => (
+                              <li
+                                key={`${step.stage}-${step.status}-${index}`}
+                                className={workspaceStyles.traceItem}
+                              >
+                                <span
+                                  className={`${workspaceStyles.traceDot} ${
+                                    step.status === "failed"
+                                      ? workspaceStyles.traceDotFailed
+                                      : step.status === "skipped"
+                                        ? workspaceStyles.traceDotMuted
+                                        : ""
+                                  }`}
+                                  aria-hidden="true"
+                                />
+                                <span className="min-w-0">
+                                  <span className={workspaceStyles.traceStage}>
+                                    {step.stage}
+                                  </span>
+                                  : {step.detail}
+                                </span>
                               </li>
                             ))}
                           </ol>
@@ -1274,19 +1475,95 @@ export default function Workspace({
                       ) : null}
                       {preferences.showTimestamps ? (
                         <time
-                          className={workspaceStyles.bubbleTime}
+                          className={`${workspaceStyles.bubbleTime} ${
+                            message.from === "assistant"
+                              ? "text-left"
+                              : "text-right"
+                          }`}
                           dateTime={new Date(message.at).toISOString()}
                         >
                           {timeFormat.format(message.at)}
                         </time>
                       ) : null}
+                    </>
+                  );
+
+                  return message.from === "assistant" ? (
+                    <article
+                      key={message.id}
+                      className={workspaceStyles.assistantRow}
+                    >
+                      <div
+                        className={workspaceStyles.assistantMark}
+                        aria-hidden="true"
+                      >
+                        <BrexaLogo size={18} />
+                      </div>
+                      <div className={workspaceStyles.assistantContent}>
+                        <div
+                          className={workspaceStyles.assistantMarkInline}
+                          aria-hidden="true"
+                        >
+                          <span
+                            className={workspaceStyles.assistantMarkInlineIcon}
+                          >
+                            <BrexaLogo size={14} />
+                          </span>
+                          <span>Brexa</span>
+                        </div>
+                        <div className={workspaceStyles.assistantBubble}>
+                          <span className="sr-only">Brexa: </span>
+                          {content}
+                        </div>
+                      </div>
+                    </article>
+                  ) : (
+                    <div key={message.id} className={workspaceStyles.row}>
+                      <div className={workspaceStyles.bubble}>{content}</div>
+                    </div>
+                  );
+                })}
+                {sending ? (
+                  <div
+                    className={workspaceStyles.assistantRow}
+                    role="status"
+                    aria-live="polite"
+                  >
+                    <div
+                      className={workspaceStyles.assistantMark}
+                      aria-hidden="true"
+                    >
+                      <BrexaLogo size={18} />
+                    </div>
+                    <div className={workspaceStyles.assistantContent}>
+                      <div
+                        className={workspaceStyles.assistantMarkInline}
+                        aria-hidden="true"
+                      >
+                        <span
+                          className={workspaceStyles.assistantMarkInlineIcon}
+                        >
+                          <BrexaLogo size={14} />
+                        </span>
+                        <span>Brexa</span>
+                      </div>
+                      <div className="flex items-center gap-2 py-0.5">
+                        <MorphOrb active size={76} />
+                        <div className="flex min-w-0 flex-col gap-0.5">
+                          <span className="inline-flex items-center font-serif text-[15px] leading-[1.5] text-[var(--app-text)]">
+                            <MorphThinkingLabel active />
+                          </span>
+                          <span className="text-[11.5px] leading-[1.4] text-[var(--app-muted)]">
+                            {t(
+                              user
+                                ? "Brexa sedang menyusun jawaban..."
+                                : "Brexa sedang mengetik...",
+                            )}
+                          </span>
+                        </div>
+                      </div>
                     </div>
                   </div>
-                ))}
-                {sending ? (
-                  <p className={workspaceStyles.systemNote} role="status">
-                    {t(user ? "Brexa sedang berpikir..." : "Brexa sedang mengetik...")}
-                  </p>
                 ) : null}
               </div>
             )}
@@ -1295,7 +1572,7 @@ export default function Workspace({
           <div className={workspaceStyles.composerWrap}>
             {attachments.length ? (
               <div
-                className={`${workspaceStyles.pendingAttachments} mx-auto mb-2 w-full max-w-[var(--chat-max-width)]`}
+                className={workspaceStyles.pendingAttachments}
                 aria-label={t("Lampiran yang akan ditambahkan")}
               >
                 {attachments.map((attachment) => (
@@ -1371,36 +1648,62 @@ export default function Workspace({
               onHint={onHint}
               onHintEnd={onIntentEnd}
             />
-            {!user && remainingFreePrompts !== null ? (
-              <p className={workspaceStyles.composerHint}>
-                {remainingFreePrompts > 0
-                  ? `${t("Sisa")} ${remainingFreePrompts} ${t(
-                      "dari 10 prompt gratis untuk tamu.",
-                    )}`
-                  : t(
-                      "Batas 10 prompt gratis sudah habis. Masuk untuk melanjutkan.",
-                    )}
-              </p>
-            ) : null}
-            {!preferences.enterToSend ? (
-              <p className={workspaceStyles.composerHint}>
-                {t("Enter menambah baris. Ctrl + Enter mengirim pesan.")}
-              </p>
+            {(!user && remainingFreePrompts !== null) ||
+            !preferences.enterToSend ? (
+              <div className={workspaceStyles.composerMeta}>
+                {!user && remainingFreePrompts !== null ? (
+                  <span className={workspaceStyles.quotaWrap}>
+                    <span>
+                      {remainingFreePrompts > 0
+                        ? `${remainingFreePrompts} ${t(
+                            "dari 10 prompt tamu tersisa",
+                          )}`
+                        : t("Prompt tamu habis. Masuk untuk melanjutkan.")}
+                    </span>
+                    {remainingFreePrompts > 0 ? (
+                      <span
+                        className={workspaceStyles.quotaMeter}
+                        aria-hidden="true"
+                      >
+                        <span
+                          className={workspaceStyles.quotaMeterFill}
+                          style={{
+                            width: `${Math.max(
+                              0,
+                              Math.min(100, remainingFreePrompts * 10),
+                            )}%`,
+                          }}
+                        />
+                      </span>
+                    ) : null}
+                  </span>
+                ) : null}
+                {!preferences.enterToSend ? (
+                  <p className={workspaceStyles.metaHint}>
+                    {t("Enter menambah baris. Ctrl + Enter mengirim pesan.")}
+                  </p>
+                ) : null}
+              </div>
             ) : null}
             {attachments.length ? (
               <p className={workspaceStyles.fileNote}>
-                {attachments.length}/{MAX_ATTACHMENTS} {t("lampiran")} ·{" "}
-                {t("Maks. 10 MB per file")} · {t("hanya pratinjau lokal")}
+                {attachments.length}/{MAX_ATTACHMENTS} {t("lampiran")}.{" "}
+                {t("Maks. 10 MB per file")}, {t("hanya pratinjau lokal")}.
               </p>
             ) : null}
             {attachmentNotice ? (
-              <p className={workspaceStyles.notice} role="alert">
+              <p
+                className={`${workspaceStyles.notice} ${workspaceStyles.noticeError}`}
+                role="alert"
+              >
                 {attachmentNotice}
               </p>
             ) : null}
             {notice ? (
               <p
-                className={workspaceStyles.notice}
+                className={`${workspaceStyles.notice} ${
+                  noticeIsError ? workspaceStyles.noticeError : ""
+                }`}
                 role={noticeIsError ? "alert" : "status"}
               >
                 {t(notice)}
@@ -1409,7 +1712,7 @@ export default function Workspace({
                     {" "}
                     <Link
                       href="/auth/sign-in"
-                      className="text-[var(--app-text)] underline underline-offset-2"
+                      className="rounded-[4px] text-[var(--app-text)] underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-ring)]"
                     >
                       {t("Masuk untuk melanjutkan")}
                     </Link>
@@ -1423,7 +1726,10 @@ export default function Workspace({
               </p>
             ) : null}
             {recordingError ? (
-              <p className={workspaceStyles.notice} role="alert">
+              <p
+                className={`${workspaceStyles.notice} ${workspaceStyles.noticeError}`}
+                role="alert"
+              >
                 {recordingError}
               </p>
             ) : null}

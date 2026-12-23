@@ -6,9 +6,6 @@ import { usePathname, useRouter } from "next/navigation";
 import Sidebar from "./sidebar";
 import Workspace from "./workspace";
 import AuthDialog from "@/features/auth/components/auth-dialog";
-import VoiceChatDialog from "./chat/voice-chat-dialog";
-import VoiceIndicator from "./chat/voice-indicator";
-import { useVoiceSession } from "./chat/use-voice-session";
 import type {
   RobotEmotion,
   RobotIntent,
@@ -241,16 +238,11 @@ export default function Page() {
     announce(t(DETAIL_LINES[id] ?? "Halaman ini belum dibuat."), "happy", finishExplanation);
   };
 
-  const openSidebarFromVoice = () => {
-    window.setTimeout(() => setNavOpen(true), 0);
+  const openVoiceChat = () => {
+    clearIntro();
+    setNavOpen(false);
+    router.push("/brexa");
   };
-
-  const voiceSession = useVoiceSession({
-    activeView: active,
-    userId: user?.id ?? null,
-    onNavigate: navigate,
-    onOpenSidebar: openSidebarFromVoice,
-  });
 
   const newChat = () => {
     clearIntro();
@@ -329,7 +321,7 @@ export default function Page() {
         onNavigate={navigate}
         onPreview={previewNavigation}
         onNewChat={newChat}
-        onOpenVoiceChat={() => voiceSession.setOpen(true)}
+        onOpenVoiceChat={openVoiceChat}
         onCloseMobile={() => setNavOpen(false)}
         onAuth={openAuth}
         user={user ? { name: accountName, email: user.email ?? "" } : null}
@@ -359,8 +351,6 @@ export default function Page() {
       />
 
       <AuthDialog open={authOpen} onOpenChange={setAuthOpen} />
-      <VoiceChatDialog session={voiceSession} />
-      <VoiceIndicator session={voiceSession} />
 
       {preferences.robotEnabled ? (
         <div className="pointer-events-none fixed inset-0 z-30">

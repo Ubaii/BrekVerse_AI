@@ -63,10 +63,6 @@ export function isIndonesianVoice(voice: SpeechSynthesisVoice | undefined): bool
   return Boolean(voice && voice.lang.toLowerCase().startsWith("id"));
 }
 
-export function hasIndonesianVoice(voices: SpeechSynthesisVoice[]): boolean {
-  return voices.some((voice) => isIndonesianVoice(voice));
-}
-
 export function isEnglishVoice(voice: SpeechSynthesisVoice | undefined): boolean {
   return Boolean(voice && voice.lang.toLowerCase().startsWith("en"));
 }
@@ -114,9 +110,12 @@ export type VoiceSession = {
   messages: VoiceMessage[];
   error: string | null;
   voices: SpeechSynthesisVoice[];
-  hasIndonesian: boolean;
   selectedVoiceURI: string;
   setSelectedVoiceURI: (uri: string) => void;
+  soundEnabled: boolean;
+  setSoundEnabled: (enabled: boolean) => void;
+  spokenText: string;
+  spokenCharIndex: number;
   toggleSession: () => void;
   stopSession: () => void;
   sendText: (text: string) => void;
@@ -136,8 +135,12 @@ export function useVoiceSession({
   const [error, setError] = useState<string | null>(null);
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [selectedVoiceURI, setSelectedVoiceURIState] = useState("");
+  const [soundEnabled, setSoundEnabledState] = useState(true);
+  const [spokenText, setSpokenText] = useState("");
+  const [spokenCharIndex, setSpokenCharIndex] = useState(0);
 
   const messagesRef = useRef<VoiceMessage[]>([]);
+  const soundEnabledRef = useRef(true);
   const messageIdRef = useRef(0);
   const recognitionRef = useRef<RecognitionLike | null>(null);
   const sessionActiveRef = useRef(false);
@@ -145,6 +148,11 @@ export function useVoiceSession({
   const restartTimerRef = useRef<number | null>(null);
   const turnCounterRef = useRef(0);
   const speakSeqRef = useRef(0);
+  const speakingRef = useRef(false);
+  const speechRequestRef = useRef<AbortController | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioUrlRef = useRef<string | null>(null);
+  const speechWatchdogRef = useRef<number | null>(null);
   const voicesRef = useRef<SpeechSynthesisVoice[]>([]);
   const selectedVoiceURIStateRef = useRef("");
   const languageRef = useRef<AssistantLanguage>(preferences.language);
@@ -189,6 +197,33 @@ export function useVoiceSession({
     }
   }, []);
 
+  const clearAudioOutput = useCallback(() => {
+    const audio = audioRef.current;
+    audioRef.current = null;
+    if (audio) {
+      audio.onended = null;
+      audio.onerror = null;
+      audio.ontimeupdate = null;
+      audio.onplay = null;
+      audio.pause();
+      audio.removeAttribute("src");
+    }
+    if (audioUrlRef.current) {
+      URL.revokeObjectURL(audioUrlRef.current);
+      audioUrlRef.current = null;
+    }
+  }, []);
+
+  const cancelSpeechOutput = useCallback(() => {
+    speechRequestRef.current?.abort();
+    speechRequestRef.current = null;
+    clearAudioOutput();
+    if (speechWatchdogRef.current !== null) {
+      window.clearTimeout(speechWatchdogRef.current);
+      speechWatchdogRef.current = null;
+    }
+  }, [clearAudioOutput]);
+
   const stopRecognition = useCallback(() => {
     clearRestartTimer();
     const recognition = recognitionRef.current;
@@ -204,15 +239,19 @@ export function useVoiceSession({
   const stopSession = useCallback(() => {
     sessionActiveRef.current = false;
     processingRef.current = false;
+    speakingRef.current = false;
     turnCounterRef.current += 1;
     speakSeqRef.current += 1;
     stopRecognition();
+    cancelSpeechOutput();
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
     }
+    setSpokenText("");
+    setSpokenCharIndex(0);
     setSessionActive(false);
     setMode("idle");
-  }, [stopRecognition]);
+  }, [cancelSpeechOutput, stopRecognition]);
 
   const startRecognition = useCallback(() => {
     const recognition = recognitionRef.current;
@@ -229,7 +268,6 @@ export function useVoiceSession({
     try {
       recognition.start();
       setMode("listening");
-      setError(null);
     } catch (reason) {
       if (reason instanceof DOMException && reason.name === "InvalidStateError") {
         return;
@@ -253,11 +291,13 @@ export function useVoiceSession({
         typeof window !== "undefined" && "speechSynthesis" in window
           ? window.speechSynthesis
           : undefined;
-      if (!synth) {
+      if (!soundEnabledRef.current) {
+        setSpokenText("");
+        setSpokenCharIndex(0);
         onEnd?.();
-        if (sessionActiveRef.current) {
+        if (sessionActiveRef.current && !processingRef.current) {
           startRecognitionRef.current();
-        } else {
+        } else if (!sessionActiveRef.current) {
           setMode("idle");
         }
         return;
@@ -265,41 +305,24 @@ export function useVoiceSession({
 
       speakSeqRef.current += 1;
       const seq = speakSeqRef.current;
-      synth.cancel();
-
-      const utterance = new SpeechSynthesisUtterance(text);
-      const available = voicesRef.current;
-      const fallbackLang = languageRef.current === "en" ? "en-US" : "id-ID";
-      const selected = available.find(
-        (voice) => voice.voiceURI === selectedVoiceURIStateRef.current,
-      );
-      // Bila pengguna belum memilih suara yang cocok, utamakan suara bahasa aplikasi.
-      const preferred =
-        selected ??
-        available.find(
-          (voice) =>
-            voice.lang.toLowerCase().startsWith(languageRef.current === "en" ? "en" : "id"),
-        ) ??
-        sortVoices(available, languageRef.current)[0];
-      if (preferred) {
-        utterance.voice = preferred;
-        utterance.lang = preferred.lang || fallbackLang;
-      } else {
-        utterance.lang = fallbackLang;
-      }
-      utterance.rate = 1.04;
-      utterance.pitch = isLikelyMaleVoice(preferred) ? 0.85 : 0.95;
-      utterance.volume = 1;
+      cancelSpeechOutput();
+      synth?.cancel();
+      setSpokenText(text);
+      setSpokenCharIndex(0);
 
       let finished = false;
-      let watchdog: number | null = null;
       const finish = () => {
         if (finished || seq !== speakSeqRef.current) return;
         finished = true;
-        if (watchdog !== null) {
-          window.clearTimeout(watchdog);
-          watchdog = null;
+        speakingRef.current = false;
+        if (speechWatchdogRef.current !== null) {
+          window.clearTimeout(speechWatchdogRef.current);
+          speechWatchdogRef.current = null;
         }
+        speechRequestRef.current = null;
+        clearAudioOutput();
+        setSpokenText("");
+        setSpokenCharIndex(0);
         onEnd?.();
         if (sessionActiveRef.current && !processingRef.current) {
           startRecognitionRef.current();
@@ -307,25 +330,118 @@ export function useVoiceSession({
           setMode("idle");
         }
       };
-      utterance.onstart = () => {
-        if (seq === speakSeqRef.current) setMode("speaking");
+
+      let fallbackStarted = false;
+      const fallbackToDeviceVoice = (reason: string) => {
+        if (seq !== speakSeqRef.current || fallbackStarted) return;
+        fallbackStarted = true;
+        clearAudioOutput();
+        setError(reason);
+        const languagePrefix = languageRef.current === "en" ? "en" : "id";
+        const selected = voicesRef.current.find(
+          (voice) => voice.voiceURI === selectedVoiceURIStateRef.current,
+        );
+        const preferred =
+          selected?.lang.toLowerCase().startsWith(languagePrefix)
+            ? selected
+            : voicesRef.current.find((voice) =>
+                voice.lang.toLowerCase().startsWith(languagePrefix),
+              );
+        if (!synth || !preferred) {
+          finish();
+          return;
+        }
+
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.voice = preferred;
+        utterance.lang = preferred.lang;
+        utterance.rate = 1.04;
+        utterance.pitch = isLikelyMaleVoice(preferred) ? 0.85 : 0.95;
+        utterance.volume = 1;
+        utterance.onstart = () => {
+          if (seq === speakSeqRef.current) setMode("speaking");
+        };
+        utterance.onboundary = (event) => {
+          if (seq === speakSeqRef.current) setSpokenCharIndex(event.charIndex);
+        };
+        utterance.onend = finish;
+        utterance.onerror = finish;
+        setMode("thinking");
+        speechWatchdogRef.current = window.setTimeout(
+          finish,
+          Math.min(15_000, Math.max(2_500, text.length * 80)),
+        );
+        try {
+          synth.speak(utterance);
+        } catch {
+          finish();
+        }
       };
-      utterance.onend = finish;
-      utterance.onerror = finish;
-      setMode("speaking");
-      // Sebagian browser tidak memicu onend saat suara tidak tersedia atau
-      // perangkat audio sibuk; batas waktu menjaga status tidak tersangkut.
-      watchdog = window.setTimeout(
-        finish,
-        Math.min(15_000, Math.max(2_500, text.length * 80)),
-      );
-      try {
-        synth.speak(utterance);
-      } catch {
-        finish();
-      }
+
+      speakingRef.current = true;
+      setMode("thinking");
+      const controller = new AbortController();
+      speechRequestRef.current = controller;
+      void fetch("/api/voice/tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, language: languageRef.current }),
+        signal: controller.signal,
+      })
+        .then(async (response) => {
+          if (!response.ok) {
+            const payload: unknown = await response.json().catch(() => null);
+            const message =
+              typeof payload === "object" &&
+              payload !== null &&
+              "error" in payload &&
+              typeof payload.error === "string"
+                ? payload.error
+                : "Suara natural belum bisa dibuat. Coba lagi sebentar.";
+            fallbackToDeviceVoice(message);
+            return;
+          }
+          const audioBlob = await response.blob();
+          if (seq !== speakSeqRef.current) return;
+          const audioUrl = URL.createObjectURL(audioBlob);
+          audioUrlRef.current = audioUrl;
+          const audio = new Audio(audioUrl);
+          audioRef.current = audio;
+          audio.onplay = () => {
+            if (seq === speakSeqRef.current) setMode("speaking");
+          };
+          audio.ontimeupdate = () => {
+            if (seq !== speakSeqRef.current || !Number.isFinite(audio.duration)) return;
+            setSpokenCharIndex(
+              Math.floor((audio.currentTime / audio.duration) * text.length),
+            );
+          };
+          audio.onended = finish;
+          audio.onerror = () =>
+            fallbackToDeviceVoice("Audio natural gagal diputar. Memakai suara perangkat jika tersedia.");
+          speechRequestRef.current = null;
+          speechWatchdogRef.current = window.setTimeout(
+            finish,
+            Math.min(60_000, Math.max(8_000, text.length * 220)),
+          );
+          try {
+            await audio.play();
+          } catch {
+            fallbackToDeviceVoice(
+              "Audio natural tidak dapat diputar oleh browser. Memakai suara perangkat jika tersedia.",
+            );
+          }
+        })
+        .catch((reason: unknown) => {
+          if (controller.signal.aborted || seq !== speakSeqRef.current) return;
+          fallbackToDeviceVoice(
+            reason instanceof Error
+              ? "Suara natural tidak dapat dijangkau. Memakai suara perangkat jika tersedia."
+              : "Suara natural gagal diputar. Memakai suara perangkat jika tersedia.",
+          );
+        });
     },
-    [],
+    [cancelSpeechOutput, clearAudioOutput],
   );
 
   const releaseTurn = useCallback((turnId: number) => {
@@ -497,13 +613,16 @@ export function useVoiceSession({
       voicesRef.current = available;
       setVoices(available);
       const current = selectedVoiceURIStateRef.current;
-      if (current && available.some((voice) => voice.voiceURI === current)) {
+      const languagePrefix = languageRef.current === "en" ? "en" : "id";
+      const currentVoice = available.find((voice) => voice.voiceURI === current);
+      if (
+        currentVoice &&
+        currentVoice.lang.toLowerCase().startsWith(languagePrefix)
+      ) {
         return;
       }
-      const preferred = sortVoices(available, languageRef.current)[0];
-      const uri = preferred?.voiceURI ?? "";
-      selectedVoiceURIStateRef.current = uri;
-      setSelectedVoiceURIState(uri);
+      selectedVoiceURIStateRef.current = "";
+      setSelectedVoiceURIState("");
     };
     updateVoices();
     const timer = window.setTimeout(updateVoices, 0);
@@ -525,17 +644,61 @@ export function useVoiceSession({
         (voice) => voice.voiceURI === selectedVoiceURIStateRef.current,
       );
       if (current && current.lang.toLowerCase().startsWith(target)) return;
-      const preferred = sortVoices(available, preferences.language)[0];
-      const uri = preferred?.voiceURI ?? "";
-      selectedVoiceURIStateRef.current = uri;
-      setSelectedVoiceURIState(uri);
+      selectedVoiceURIStateRef.current = "";
+      setSelectedVoiceURIState("");
     }, 0);
     return () => window.clearTimeout(timer);
   }, [preferences.language]);
 
+  useEffect(() => {
+    const language = preferences.language === "en" ? "en-US" : "id-ID";
+    if (recognitionRef.current) {
+      recognitionRef.current.lang = language;
+    }
+    if (!sessionActiveRef.current || processingRef.current) return;
+
+    clearRestartTimer();
+    try {
+      recognitionRef.current?.abort();
+    } catch {
+      // Recognition mungkin sudah berhenti sendiri.
+    }
+    restartTimerRef.current = window.setTimeout(() => {
+      restartTimerRef.current = null;
+      startRecognitionRef.current();
+    }, 500);
+  }, [clearRestartTimer, preferences.language]);
+
+  useEffect(() => {
+    if (!navigator.mediaDevices?.addEventListener) return;
+
+    const handleDeviceChange = () => {
+      if (!sessionActiveRef.current) return;
+      clearRestartTimer();
+      setError(
+        "Perangkat mikrofon atau suara berubah. Brexa sedang menyambungkan kembali...",
+      );
+      try {
+        recognitionRef.current?.abort();
+      } catch {
+        // Recognition mungkin sudah berhenti sendiri.
+      }
+      restartTimerRef.current = window.setTimeout(() => {
+        restartTimerRef.current = null;
+        setError(null);
+        startRecognitionRef.current();
+      }, 900);
+    };
+
+    navigator.mediaDevices.addEventListener("devicechange", handleDeviceChange);
+    return () =>
+      navigator.mediaDevices.removeEventListener("devicechange", handleDeviceChange);
+  }, [clearRestartTimer]);
+
   useEffect(
     () => () => {
       sessionActiveRef.current = false;
+      speakingRef.current = false;
       turnCounterRef.current += 1;
       speakSeqRef.current += 1;
       clearRestartTimer();
@@ -546,11 +709,12 @@ export function useVoiceSession({
       } catch {
         // Abaikan saat unmount.
       }
+      cancelSpeechOutput();
       if ("speechSynthesis" in window) {
         window.speechSynthesis.cancel();
       }
     },
-    [clearRestartTimer],
+    [cancelSpeechOutput, clearRestartTimer],
   );
 
   const toggleSession = useCallback(() => {
@@ -594,8 +758,19 @@ export function useVoiceSession({
         setError(
           "Izin mikrofon ditolak. Izinkan mikrofon di browser untuk ngobrol suara.",
         );
-      } else if (event.error !== "no-speech" && event.error !== "aborted") {
-        setError("Mikrofon mengalami kendala. Coba mulai ngobrol lagi.");
+      } else if (event.error === "no-speech" || event.error === "aborted") {
+        // onend akan memulai kembali sesi secara otomatis.
+        return;
+      } else if (event.error === "audio-capture") {
+        setError(
+          "Mikrofon berganti atau sedang dipakai aplikasi lain. Pilih ulang perangkat audio lalu tunggu Brexa menyambungkan kembali.",
+        );
+      } else if (event.error === "network") {
+        setError(
+          "Layanan pengenalan suara sedang terputus. Menyambungkan ulang...",
+        );
+      } else {
+        setError("Mikrofon mengalami kendala. Brexa mencoba menyambungkan kembali.");
       }
     };
     recognition.onend = () => {
@@ -607,8 +782,14 @@ export function useVoiceSession({
         clearRestartTimer();
         restartTimerRef.current = window.setTimeout(() => {
           restartTimerRef.current = null;
+          setError((current) =>
+            current?.startsWith("Layanan pengenalan suara") ||
+            current?.startsWith("Mikrofon berganti")
+              ? null
+              : current,
+          );
           startRecognitionRef.current();
-        }, 280);
+        }, 700);
       }
     };
     recognitionRef.current = recognition;
@@ -622,6 +803,29 @@ export function useVoiceSession({
     void handleMessageRef.current(text);
   }, []);
 
+  const setSoundEnabled = useCallback((enabled: boolean) => {
+    soundEnabledRef.current = enabled;
+    setSoundEnabledState(enabled);
+    if (enabled || typeof window === "undefined") return;
+    cancelSpeechOutput();
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    setSpokenText("");
+    setSpokenCharIndex(0);
+    if (!speakingRef.current) return;
+    // Hentikan giliran bicara yang sedang berjalan tanpa membatalkan jawaban
+    // yang masih diambil dari server.
+    speakingRef.current = false;
+    speakSeqRef.current += 1;
+    processingRef.current = false;
+    turnCounterRef.current += 1;
+    setMode(sessionActiveRef.current ? "listening" : "idle");
+    if (sessionActiveRef.current) {
+      window.setTimeout(() => startRecognitionRef.current(), 0);
+    }
+  }, [cancelSpeechOutput]);
+
   return {
     open,
     setOpen,
@@ -630,9 +834,12 @@ export function useVoiceSession({
     messages,
     error,
     voices,
-    hasIndonesian: hasIndonesianVoice(voices),
     selectedVoiceURI,
     setSelectedVoiceURI,
+    soundEnabled,
+    setSoundEnabled,
+    spokenText,
+    spokenCharIndex,
     toggleSession,
     stopSession,
     sendText,

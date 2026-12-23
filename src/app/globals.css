@@ -9,6 +9,7 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --font-serif: var(--font-newsreader);
   --font-heading: var(--font-sans);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -101,6 +102,12 @@
   --app-ring: #8a8a84;
   --app-speech-bg: #ffffff;
   --app-speech-shadow: 0 12px 32px rgba(24, 24, 20, 0.14);
+  /* Aksen spidol stabilo: satu warna untuk aksi utama, fokus, dan status aktif. */
+  --app-accent: #8f4f0b;
+  --app-accent-hover: #733e08;
+  --app-accent-text: #fffaf2;
+  --app-accent-soft: #f4e6d2;
+  --app-accent-line: #d7b98a;
 }
 
 .dark {
@@ -155,6 +162,11 @@
   --app-ring: #5f5f5f;
   --app-speech-bg: #171717;
   --app-speech-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+  --app-accent: #e8b45a;
+  --app-accent-hover: #f2c574;
+  --app-accent-text: #1a1205;
+  --app-accent-soft: #2a2114;
+  --app-accent-line: #5b4522;
 }
 
 html[data-high-contrast="true"] {
@@ -194,6 +206,17 @@ html[data-underline-links="true"] a {
   html {
     @apply font-sans;
     background: var(--app-bg);
+  }
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  summary,
+  select,
+  label[for] {
+    cursor: pointer;
+  }
+  button:disabled,
+  [aria-disabled="true"] {
+    cursor: not-allowed;
   }
 }
 
@@ -243,6 +266,172 @@ html[data-underline-links="true"] a {
   .app-live-dot {
     animation: none;
   }
+}
+
+@keyframes mo-dot {
+  0%,
+  80%,
+  100% {
+    opacity: 0.25;
+    transform: translateY(0);
+  }
+  40% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes mo-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes mo-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes mo-orb-halo {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 0.6;
+    transform: scale(1.06);
+  }
+}
+
+.morph-orb {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  opacity: 0;
+  transform: scale(0.92);
+  transition:
+    opacity 0.28s ease,
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.morph-orb[data-active="true"] {
+  opacity: 1;
+  transform: none;
+}
+
+.morph-orb-halo {
+  position: absolute;
+  inset: 16%;
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle,
+    color-mix(in oklab, var(--app-accent) 24%, transparent) 0%,
+    transparent 70%
+  );
+  filter: blur(10px);
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+.morph-orb[data-active="true"] .morph-orb-halo {
+  animation: mo-orb-halo 2.6s ease-in-out infinite;
+}
+
+.morph-orb-canvas {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.mo-lab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mo-lab.mo-in {
+  animation: mo-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.mo-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.mo-dots i {
+  width: 4px;
+  height: 4px;
+  border-radius: 9999px;
+  background: currentColor;
+  opacity: 0.25;
+  animation: mo-dot 1.2s ease-in-out infinite;
+}
+
+.mo-dots i:nth-child(2) {
+  animation-delay: 0.16s;
+}
+
+.mo-dots i:nth-child(3) {
+  animation-delay: 0.32s;
+}
+
+.mo-composer {
+  position: relative;
+  border-radius: 24px;
+  border: 1px solid var(--app-line-strong);
+  background: var(--app-surface);
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.mo-composer:focus-within {
+  border-color: var(--app-accent-line);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--app-accent) 12%, transparent);
+}
+
+.mo-send {
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease,
+    transform 0.16s ease;
+}
+
+.mo-send[data-ready="true"]:hover:enabled {
+  transform: translateY(-1px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .morph-orb,
+  .morph-orb-halo,
+  .mo-lab.mo-in,
+  .mo-dots i {
+    animation: none;
+    transition: none;
+  }
+  .mo-send[data-ready="true"]:hover:enabled {
+    transform: none;
+  }
+}
+
+.reduce-motion .morph-orb-halo,
+.reduce-motion .mo-dots i {
+  animation: none;
 }
 
 /* Toggle "Kurangi animasi" dari Pengaturan */

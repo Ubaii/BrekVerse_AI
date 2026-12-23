@@ -47,6 +47,9 @@ const ENGLISH_COPY: Record<string, string> = {
   "Pesan untuk Brexa": "Message Brexa",
   "Pilih suara Brexa": "Choose Brexa's voice",
   "Suara Brexa": "Brexa's voice",
+  "Bahasa Indonesia — Ardi Neural": "Indonesian — Ardi Neural",
+  "English — Guy Neural (aksen Amerika)":
+    "English — Guy Neural (American accent)",
   "suara pria": "male voice",
   "suara pilihan browser": "browser voice",
   "Suara bawaan browser": "Browser default voice",
@@ -1314,8 +1317,8 @@ const ADDITIONAL_ENGLISH_COPY: Record<string, string> = {
   "Bahasa lain": "Other languages",
   "Belum ada suara Bahasa Indonesia di browser ini. Brexa tetap membaca teks Indonesia; pasang paket bahasa Indonesia atau gunakan Microsoft Edge agar suara Indonesia tersedia.":
     "No Indonesian voice is installed in this browser yet. Brexa will still read Indonesian text; install the Indonesian language pack or use Microsoft Edge to get an Indonesian voice.",
-  "Menutup jendela ini tidak mengakhiri sesi suara—Brexa tetap mendengarkan dan berbicara. Hentikan lewat tombol “Akhiri sesi”. Browser memilih suara Indonesia (pria bila tersedia).":
-    "Closing this window does not end the voice session—Brexa keeps listening and speaking. Stop it with the “End session” button. The browser prefers an Indonesian voice (male when available).",
+  "Menutup jendela ini tidak mengakhiri sesi suara—Brexa tetap mendengarkan dan berbicara. Hentikan lewat tombol “Akhiri sesi”. Suara natural memerlukan konfigurasi Azure Speech.":
+    "Closing this window does not end the voice session—Brexa keeps listening and speaking. Stop it with the “End session” button. Natural voices require Azure Speech configuration.",
   "Hentikan obrolan suara": "Stop voice chat",
   "Mulai obrolan suara": "Start voice chat",
   "Menutup jendela ini tidak mengakhiri sesi suara—Brexa tetap mendengarkan dan berbicara. Hentikan lewat tombol “Akhiri sesi”. Browser memilih suara pria jika tersedia.":
@@ -1449,6 +1452,26 @@ const ADDITIONAL_ENGLISH_COPY: Record<string, string> = {
   "selesai": "done",
   "Pilih catatan": "Select a note",
   "Catatan aktif": "Active note",
+  "Kembali": "Back",
+  "Kembali ke halaman sebelumnya": "Go back to the previous page",
+  "Halaman obrolan suara Brexa": "Brexa voice conversation page",
+  "Subtitle Brexa": "Brexa subtitles",
+  "Mau ngobrol apa hari ini?": "What would you like to talk about today?",
+  "Mulai ngobrol suara": "Start voice chat",
+  "Suara aktif": "Sound on",
+  "Suara mati": "Sound off",
+  "Matikan suara Brexa": "Turn Brexa's voice off",
+  "Nyalakan suara Brexa": "Turn Brexa's voice on",
+  "Suara belum didukung di browser ini. Jawaban tetap muncul sebagai teks.":
+    "Voice output is not supported in this browser. Replies still appear as text.",
+  "Riwayat obrolan": "Conversation history",
+  "Tampilkan riwayat obrolan": "Show conversation history",
+  "Sembunyikan riwayat obrolan": "Hide conversation history",
+  "Tutup riwayat obrolan": "Close conversation history",
+  "Belum ada obrolan. Mulai dengan suara atau ketik pesan di bawah.":
+    "No conversation yet. Start with your voice or type a message below.",
+  "Kamu": "You",
+  "Riwayat": "History",
 };
 
 export function translate(language: AppLanguage, source: string): string {

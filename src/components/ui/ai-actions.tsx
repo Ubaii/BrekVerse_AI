@@ -20,7 +20,7 @@ type AiActionsProps = {
 };
 
 const actionClass =
-  "grid size-8 cursor-pointer place-items-center rounded-lg border border-transparent text-[var(--app-muted)] transition-colors hover:border-[var(--app-line)] hover:bg-[var(--app-hover)] hover:text-[var(--app-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-ring)]";
+  "grid size-9 cursor-pointer place-items-center rounded-[9px] border border-transparent text-[var(--app-muted)] transition-colors hover:border-[var(--app-line)] hover:bg-[var(--app-hover)] hover:text-[var(--app-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--app-ring)] max-[640px]:size-11";
 
 function ActionButton({
   icon: Icon,
@@ -72,7 +72,7 @@ export function AiActions({
       data-slot="ai-actions"
       role="group"
       aria-label={t("Tindakan respons AI")}
-      className="mt-1 flex flex-wrap items-center gap-1"
+      className="mt-1.5 flex flex-wrap items-center gap-1 font-sans"
     >
       {onRetry ? (
         <ActionButton
